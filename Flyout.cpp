@@ -72,7 +72,7 @@ int PanelHeight(int buttonCount) {
 
 Rect TileRect(int index, int dpi, int totalButtons) {
     if (totalButtons <= 0) totalButtons = 4;
-    if (totalButtons > 6) totalButtons = 6;
+    if (totalButtons > 7) totalButtons = 7;
     if (index < 0 || index >= totalButtons) return Rect{ 0, 0, 0, 0 };
     if (totalButtons <= 4) {
         const int cols = 4;
@@ -305,7 +305,9 @@ inline int Sc(int logical, int dpi) {
 // panel paints its own opaque base beneath the translucent layers, so it stays legible when
 // the DWM backdrop silently degrades (Transparency effects off, or an OS without attr 38).
 struct Palette {
-    Color base,      tileOff,  tileHover, tileBorder, divider, text, textDim,
+    Color base,      tileOff,  tileHover, tileBorder, tileBorderBottom,
+           tileActiveBorder,   tileActiveBorderBottom,
+           divider,  text,     textDim,
            thumb,    track,     tick,      pillBg,    pillText, onAccent, dock,
            cardFill, cardEdge, acrylicBodyWash, footerDivider;
 };
@@ -318,7 +320,10 @@ Palette MakePalette(bool dark, Color accent) {
             RGBc(0x2C, 0x2C, 0x2C),   // base
             RGBc(0xFF, 0xFF, 0xFF, 15),  // ControlFillColorDefault #0FFFFFFF
             RGBc(0xFF, 0xFF, 0xFF, 21),  // tileHover ~8%
-            RGBc(0xFF, 0xFF, 0xFF, 18),  // tileBorder
+            RGBc(0xFF, 0xFF, 0xFF, 23),  // tileBorder (top/sides default stroke ~9%)
+            RGBc(0xFF, 0xFF, 0xFF, 15),  // tileBorderBottom (bottom stroke ~6%)
+            RGBc(0xFF, 0xFF, 0xFF, 56),  // tileActiveBorder (on-accent top highlight ~22%)
+            RGBc(0x00, 0x00, 0x00, 52),  // tileActiveBorderBottom (on-accent bottom shadow ~20%)
             RGBc(0xFF, 0xFF, 0xFF, 21),  // divider   ~8%
             RGBc(0xFF, 0xFF, 0xFF),      // text
             RGBc(0xFF, 0xFF, 0xFF, 200), // textDim
@@ -346,7 +351,16 @@ Palette MakePalette(bool dark, Color accent) {
         RGBc(0xF3, 0xF3, 0xF3),      // base
         RGBc(0xFF, 0xFF, 0xFF, 179), // ControlFillColorDefault #B3FFFFFF
         RGBc(0xF9, 0xF9, 0xF9, 128), // ControlFillColorSecondary #80F9F9F9
-        RGBc(0x00, 0x00, 0x00, 15),  // tileBorder
+        // MEASURED 2026-11-04 from native Win11 Light Mode: ControlElevationBorderBrush.
+        // Top and sides: ControlStrokeColorDefault (#0F000000, 6% black -> #EBECEC over white).
+        // Bottom: ControlStrokeColorSecondary (#29000000, 16% black -> #D2D3D3 over white).
+        RGBc(0x00, 0x00, 0x00, 15),  // tileBorder (top/sides default stroke)
+        RGBc(0x00, 0x00, 0x00, 41),  // tileBorderBottom (bottom elevation shadow stroke)
+        // AccentControlElevationBorderBrush for active tiles:
+        // Top and sides: ControlStrokeColorOnAccentPrimary (~8% white highlight -> #394F6C over #284060).
+        // Bottom: ControlStrokeColorOnAccentSecondary (~19% black shadow -> softened for natural elevation).
+        RGBc(0xFF, 0xFF, 0xFF, 20),  // tileActiveBorder (top highlight stroke)
+        RGBc(0x00, 0x00, 0x00, 48),  // tileActiveBorderBottom (bottom elevation shadow stroke)
         RGBc(0x00, 0x00, 0x00, 21),  // divider   ~8%
         RGBc(0x00, 0x00, 0x00),      // text
         RGBc(0x00, 0x00, 0x00, 154), // textDim
@@ -398,78 +412,148 @@ void FillBlend(HDC dc, BYTE* base, int w, int h, int x, int y, int rw, int rh, C
     (void)dc;
 }
 
-// Rounded-rect fill. For radius <= 1 this is just a rect, which is the common case for the
-// accent fills and keeps the inner loop cheap.
+// Rounded-rect fill with 4x4 subpixel antialiasing (box-downsampled MSAA).
+// Matches the AGENTS.md §10 antialiasing invariant and FillSliderCapsule supersampling.
 void FillRound(HDC dc, BYTE* base, int w, int h, Rect r, int radius, Color c) {
     if (r.w <= 0 || r.h <= 0) return;
     if (radius > r.w / 2) radius = r.w / 2;
     if (radius > r.h / 2) radius = r.h / 2;
     if (radius <= 1) { FillBlend(dc, base, w, h, r.x, r.y, r.w, r.h, c); return; }
+
+    const int R = radius * 8;
+    const int farX = r.w * 8 - R;
+    const int farY = r.h * 8 - R;
+
     for (int yy = r.y; yy < r.y + r.h; yy++) {
+        if (yy < 0 || yy >= h) continue;
         for (int xx = r.x; xx < r.x + r.w; xx++) {
-            if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-            // Inside test against the rounded corners only.
-            int cx = 0, cy = 0;
-            if (xx < r.x + radius) cx = r.x + radius;
-            else if (xx >= r.x + r.w - radius) cx = r.x + r.w - radius - 1;
-            if (yy < r.y + radius) cy = r.y + radius;
-            else if (yy >= r.y + r.h - radius) cy = r.y + r.h - radius - 1;
-            if (cx == 0 || cy == 0) { BlendPixel(base + ((size_t)yy * w + xx) * 4, c); continue; }
-            const int dx = xx - cx, dy = yy - cy;
-            if (dx * dx + dy * dy <= radius * radius)
+            if (xx < 0 || xx >= w) continue;
+
+            // Fast path: non-corner interior is completely covered.
+            if ((xx >= r.x + radius && xx < r.x + r.w - radius) ||
+                (yy >= r.y + radius && yy < r.y + r.h - radius)) {
                 BlendPixel(base + ((size_t)yy * w + xx) * 4, c);
-        }
-    }
-}
-
-// Rounded-rect stroke of 1px, used for tile borders and the selection outline.
-void StrokeRound(HDC dc, BYTE* base, int w, int h, Rect r, int radius, Color c) {
-    if (r.w <= 0 || r.h <= 0) return;
-    if (radius > r.w / 2) radius = r.w / 2;
-    if (radius > r.h / 2) radius = r.h / 2;
-    if (radius <= 1) {
-        FillBlend(dc, base, w, h, r.x, r.y, r.w, 1, c);
-        FillBlend(dc, base, w, h, r.x, r.y + r.h - 1, r.w, 1, c);
-        FillBlend(dc, base, w, h, r.x, r.y + 1, 1, r.h - 2, c);
-        FillBlend(dc, base, w, h, r.x + r.w - 1, r.y + 1, 1, r.h - 2, c);
-        return;
-    }
-    const int inRad = radius > 1 ? radius - 1 : 0;
-    for (int yy = r.y; yy < r.y + r.h; yy++) {
-        for (int xx = r.x; xx < r.x + r.w; xx++) {
-            if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-            // 1. Must be inside outer rounded rect
-            int cx = 0, cy = 0;
-            if (xx < r.x + radius) cx = r.x + radius;
-            else if (xx >= r.x + r.w - radius) cx = r.x + r.w - radius - 1;
-            if (yy < r.y + radius) cy = r.y + radius;
-            else if (yy >= r.y + r.h - radius) cy = r.y + r.h - radius - 1;
-            if (cx != 0 && cy != 0) {
-                const int dx = xx - cx, dy = yy - cy;
-                if (dx * dx + dy * dy > radius * radius) continue;
+                continue;
             }
 
-            // 2. Must not be inside inner rounded rect (inset by 1)
-            if (xx >= r.x + 1 && xx < r.x + r.w - 1 && yy >= r.y + 1 && yy < r.y + r.h - 1) {
-                int icx = 0, icy = 0;
-                if (inRad > 0) {
-                    if (xx < r.x + 1 + inRad) icx = r.x + 1 + inRad;
-                    else if (xx >= r.x + r.w - 1 - inRad) icx = r.x + r.w - 1 - inRad - 1;
-                    if (yy < r.y + 1 + inRad) icy = r.y + 1 + inRad;
-                    else if (yy >= r.y + r.h - 1 - inRad) icy = r.y + r.h - 1 - inRad - 1;
-                }
-                if (icx != 0 && icy != 0) {
-                    const int idx = xx - icx, idy = yy - icy;
-                    if (idx * idx + idy * idy <= inRad * inRad) continue;
-                } else {
-                    continue;
+            int coverage = 0;
+            for (int sy = 0; sy < 4; sy++) {
+                for (int sx = 0; sx < 4; sx++) {
+                    const int px = (xx - r.x) * 8 + sx * 2 + 1;
+                    const int py = (yy - r.y) * 8 + sy * 2 + 1;
+                    const int dx = px < R ? R - px : (px > farX ? px - farX : 0);
+                    const int dy = py < R ? R - py : (py > farY ? py - farY : 0);
+                    if (dx * dx + dy * dy <= R * R) coverage++;
                 }
             }
-
-            BlendPixel(base + ((size_t)yy * w + xx) * 4, c);
+            if (coverage > 0) {
+                Color sample = c;
+                sample.a = (BYTE)((c.a * coverage + 8) / 16);
+                BlendPixel(base + ((size_t)yy * w + xx) * 4, sample);
+            }
         }
     }
     (void)dc;
+}
+
+// Rounded-rect elevation stroke with 4x4 subpixel antialiasing and smooth corner interpolation.
+// The top and side edges are tinted with cTopSides; the bottom edge is tinted with cBottom.
+// Bottom corner arcs smoothly interpolate along the curve to eliminate jagged transition notches.
+void StrokeElevationRound(HDC dc, BYTE* base, int w, int h, Rect r, int radius, int strokeWidth, Color cTopSides, Color cBottom) {
+    if (r.w <= 0 || r.h <= 0) return;
+    if (strokeWidth < 1) strokeWidth = 1;
+    if (radius > r.w / 2) radius = r.w / 2;
+    if (radius > r.h / 2) radius = r.h / 2;
+    if (radius <= 1) {
+        FillBlend(dc, base, w, h, r.x, r.y, r.w, strokeWidth, cTopSides);
+        FillBlend(dc, base, w, h, r.x, r.y + r.h - strokeWidth, r.w, strokeWidth, cBottom);
+        FillBlend(dc, base, w, h, r.x, r.y + strokeWidth, strokeWidth, r.h - strokeWidth * 2, cTopSides);
+        FillBlend(dc, base, w, h, r.x + r.w - strokeWidth, r.y + strokeWidth, strokeWidth, r.h - strokeWidth * 2, cTopSides);
+        return;
+    }
+
+    const int R_out = radius * 8;
+    const int farX_out = r.w * 8 - R_out;
+    const int farY_out = r.h * 8 - R_out;
+
+    const int inRad = radius > strokeWidth ? radius - strokeWidth : 0;
+    const int R_in = inRad * 8;
+    const int inW = r.w - strokeWidth * 2;
+    const int inH = r.h - strokeWidth * 2;
+    const int farX_in = inW * 8 - R_in;
+    const int farY_in = inH * 8 - R_in;
+    const int S = strokeWidth * 8;
+
+    // Fast-skip bounding box for the button body interior
+    const int skip_left = r.x + strokeWidth + inRad;
+    const int skip_right = r.x + r.w - strokeWidth - inRad;
+    const int skip_top = r.y + strokeWidth + inRad;
+    const int skip_bottom = r.y + r.h - strokeWidth - inRad;
+
+    for (int yy = r.y; yy < r.y + r.h; yy++) {
+        if (yy < 0 || yy >= h) continue;
+        for (int xx = r.x; xx < r.x + r.w; xx++) {
+            if (xx < 0 || xx >= w) continue;
+            if (inRad > 0 && xx >= skip_left && xx < skip_right && yy >= skip_top && yy < skip_bottom)
+                continue;
+
+            int accumR = 0, accumG = 0, accumB = 0, accumA = 0;
+            for (int sy = 0; sy < 4; sy++) {
+                for (int sx = 0; sx < 4; sx++) {
+                    const int px = (xx - r.x) * 8 + sx * 2 + 1;
+                    const int py = (yy - r.y) * 8 + sy * 2 + 1;
+
+                    // 1. Inside outer?
+                    const int dx_out = px < R_out ? R_out - px : (px > farX_out ? px - farX_out : 0);
+                    const int dy_out = py < R_out ? R_out - py : (py > farY_out ? py - farY_out : 0);
+                    if (dx_out * dx_out + dy_out * dy_out > R_out * R_out) continue;
+
+                    // 2. Inside inner?
+                    const int px_in = px - S;
+                    const int py_in = py - S;
+                    if (px_in >= 0 && px_in < inW * 8 && py_in >= 0 && py_in < inH * 8) {
+                        const int dx_in = px_in < R_in ? R_in - px_in : (px_in > farX_in ? px_in - farX_in : 0);
+                        const int dy_in = py_in < R_in ? R_in - py_in : (py_in > farY_in ? py_in - farY_in : 0);
+                        if (dx_in * dx_in + dy_in * dy_in <= R_in * R_in) continue;
+                    }
+
+                    // On stroke! Determine color:
+                    Color subCol = cTopSides;
+                    if (py >= r.h * 8 - S) {
+                        subCol = cBottom;
+                    } else if (py >= r.h * 8 - R_out && (px < R_out || px > farX_out)) {
+                        const float t = (float)(py - (r.h * 8 - R_out)) / (float)R_out;
+                        const float clampedT = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+                        subCol = Color{
+                            (BYTE)(cTopSides.a * (1.0f - clampedT) + cBottom.a * clampedT + 0.5f),
+                            (BYTE)(cTopSides.r * (1.0f - clampedT) + cBottom.r * clampedT + 0.5f),
+                            (BYTE)(cTopSides.g * (1.0f - clampedT) + cBottom.g * clampedT + 0.5f),
+                            (BYTE)(cTopSides.b * (1.0f - clampedT) + cBottom.b * clampedT + 0.5f)
+                        };
+                    }
+
+                    accumR += subCol.r * subCol.a;
+                    accumG += subCol.g * subCol.a;
+                    accumB += subCol.b * subCol.a;
+                    accumA += subCol.a;
+                }
+            }
+
+            if (accumA > 0) {
+                const BYTE finalA = (BYTE)((accumA + 8) / 16);
+                const BYTE finalR = (BYTE)((accumR + accumA / 2) / accumA);
+                const BYTE finalG = (BYTE)((accumG + accumA / 2) / accumA);
+                const BYTE finalB = (BYTE)((accumB + accumA / 2) / accumA);
+                BlendPixel(base + ((size_t)yy * w + xx) * 4, Color{ finalA, finalR, finalG, finalB });
+            }
+        }
+    }
+    (void)dc;
+}
+
+// Rounded-rect stroke of 1px, used for card borders and the selection outline.
+void StrokeRound(HDC dc, BYTE* base, int w, int h, Rect r, int radius, int strokeWidth, Color c) {
+    StrokeElevationRound(dc, base, w, h, r, radius, strokeWidth, c, c);
 }
 
 // ---------------------------------------------------------------- text
@@ -481,16 +565,42 @@ void StrokeRound(HDC dc, BYTE* base, int w, int h, Rect r, int radius, Color c) 
 // coverage well outside the glyph core, so the "changed" test caught background pixels too
 // and washed the labels out to near-invisible on the dark theme. Mixing the colour up front
 // needs no coverage estimate and cannot misfire.
+static const wchar_t* ResolveUIFont(HDC dc) {
+    static const wchar_t* cached = nullptr;
+    if (cached) return cached;
+    // Prefer Segoe UI Variable Small on Windows 11 for proper caption optical sizing
+    // (matches WinUI 3 CaptionTextBlockStyle under Quick Settings buttons).
+    const wchar_t* candidates[] = {
+        L"Segoe UI Variable Small",
+        L"Segoe UI Variable Text",
+        L"Segoe UI"
+    };
+    for (const wchar_t* name : candidates) {
+        HFONT hf = CreateFontW(-16, 0, 0, 0, 400, FALSE, FALSE, FALSE,
+                               DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                               ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, name);
+        if (hf) {
+            HGDIOBJ old = SelectObject(dc, hf);
+            wchar_t face[64] = {};
+            GetTextFaceW(dc, 64, face);
+            SelectObject(dc, old);
+            DeleteObject(hf);
+            if (wcscmp(face, name) == 0) {
+                cached = name;
+                return cached;
+            }
+        }
+    }
+    cached = L"Segoe UI";
+    return cached;
+}
+
 void DrawTextA(HDC dc, BYTE* base, int w, int h, const wchar_t* text, Rect box,
                Color color, Color blendBg, int pxWeight, int fontPx, UINT align) {
+    const wchar_t* fontName = ResolveUIFont(dc);
     HFONT font = CreateFontW(-fontPx, 0, 0, 0, pxWeight, FALSE, FALSE, FALSE,
                              DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
-                             ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI Variable Text");
-    if (!font) {
-        font = CreateFontW(-fontPx, 0, 0, 0, pxWeight, FALSE, FALSE, FALSE,
-                           DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
-                           ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-    }
+                             ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, fontName);
     if (!font) return;
     // ANTIALIASED_QUALITY, not CLEARTYPE_QUALITY: ClearType assumes a light subpixel
     // backdrop and boosts contrast against it, so over the dark panel's near-black base the
@@ -559,9 +669,9 @@ void FillSliderCapsule(BYTE* base, int w, int h, Rect r, Color c) {
 // measured on verify-panel.png, a 30x30 crop of each tile glyph contained exactly two
 // colours, i.e. no antialiasing at all. Do not reintroduce direct integer line drawing
 // for icons (AGENTS.md section 10).
-enum Glyph { gDim, gDimFilled, gMedia, gFullscreen, gIcon, gPower, gFolder, gSun, gClock, gDimNow, gGear, gExit, gDisplay, gSound };
+enum Glyph { gDim, gDimFilled, gMedia, gFullscreen, gIcon, gPower, gFolder, gSun, gClock, gDimNow, gGear, gExit, gDisplay, gSound, gVoice };
 
-enum MaskIndex { miSun, miMedia, miFull, miFolder, miPower, miClock, miGear, miExit, miApps, miDimNow, miDimming, miDimmingFilled, miDisplay, miSound, miCount };
+enum MaskIndex { miSun, miMedia, miFull, miFolder, miPower, miClock, miGear, miExit, miApps, miDimNow, miDimming, miDimmingFilled, miDisplay, miSound, miVoice, miCount };
 static_assert(sizeof(panelicons::kMasks) / sizeof(panelicons::kMasks[0]) == miCount,
               "PanelIconsData.h and MaskIndex are out of sync");
 
@@ -580,6 +690,7 @@ const panelicons::Mask& MaskFor(Glyph g) {
     case gExit:      return panelicons::kMasks[miExit];
     case gDisplay:   return panelicons::kMasks[miDisplay];
     case gSound:     return panelicons::kMasks[miSound];
+    case gVoice:     return panelicons::kMasks[miVoice];
     case gIcon:      return panelicons::kMasks[miApps];
     }
     return panelicons::kMasks[miSun];
@@ -652,11 +763,11 @@ void DrawGlyph(HDC dc, BYTE* base, int w, int h, Glyph g, int cx, int cy,
 // ---------------------------------------------------------------- layout helpers
 struct Row {
     int count;
-    int tile[6];
-    bool tileOn[6];
-    const wchar_t* tileCaption[6];
-    Glyph tileGlyph[6];
-    int target[6];
+    int tile[7];
+    bool tileOn[7];
+    const wchar_t* tileCaption[7];
+    Glyph tileGlyph[7];
+    int target[7];
 };
 
 // One table for "which control is tile N", used by both the painter's model and the hit test.
@@ -666,17 +777,18 @@ static int TileTargetForIndex(int index) {
     case 0: return hitTileDimming;
     case 1: return hitTileMedia;
     case 2: return hitTileSound;
-    case 3: return hitTileFullscreen;
-    case 4: return hitTileOffMode;
-    case 5: return hitTileAutostart;
+    case 3: return hitTileVoice;
+    case 4: return hitTileFullscreen;
+    case 5: return hitTileOffMode;
+    case 6: return hitTileAutostart;
     default: return hitNone;
     }
 }
 
 Row BuildRows(const PanelState& s) {
     Row r = {};
-    int count = s.buttonCount > 0 ? s.buttonCount : 6;
-    if (count > 6) count = 6;
+    int count = s.buttonCount > 0 ? s.buttonCount : 7;
+    if (count > 7) count = 7;
     r.count = count;
 
     // Prefix order, so a shorter count is just the first N of the same list. The four protections
@@ -685,9 +797,10 @@ Row BuildRows(const PanelState& s) {
     r.tileOn[0] = s.enabled;          r.tileCaption[0] = L"Dimming";        r.tileGlyph[0] = s.enabled ? gDimFilled : gDim;
     r.tileOn[1] = s.mediaGuard;       r.tileCaption[1] = L"Media";          r.tileGlyph[1] = gMedia;
     r.tileOn[2] = s.soundGuard;       r.tileCaption[2] = L"Sound";          r.tileGlyph[2] = gSound;
-    r.tileOn[3] = s.fullscreenGuard;  r.tileCaption[3] = L"Full screen";    r.tileGlyph[3] = gFullscreen;
-    r.tileOn[4] = s.offMode;          r.tileCaption[4] = L"Off at idle";    r.tileGlyph[4] = gDisplay;
-    r.tileOn[5] = s.autostart;        r.tileCaption[5] = L"Start at login"; r.tileGlyph[5] = gPower;
+    r.tileOn[3] = s.voiceGuard;       r.tileCaption[3] = L"Voice input";    r.tileGlyph[3] = gVoice;
+    r.tileOn[4] = s.fullscreenGuard;  r.tileCaption[4] = L"Full screen";    r.tileGlyph[4] = gFullscreen;
+    r.tileOn[5] = s.offMode;          r.tileCaption[5] = L"Off at idle";    r.tileGlyph[5] = gDisplay;
+    r.tileOn[6] = s.autostart;        r.tileCaption[6] = L"Start at login"; r.tileGlyph[6] = gPower;
     for (int i = 0; i < count; i++) r.target[i] = TileTargetForIndex(i);
     return r;
 }
@@ -796,14 +909,25 @@ void PaintPanel(HDC dc, int widthPx, int heightPx, const PanelState& state, int 
             Color fill = accent;
             if (hovered || held) {
                 fill = accHover;
-                if (held) fill = Color{ 255, (BYTE)(fill.r > 239 ? 255 : fill.r + 16),
+                if (held) {
+                    if (state.dark) {
+                        fill = Color{ 255, (BYTE)(fill.r > 239 ? 255 : fill.r + 16),
                                              (BYTE)(fill.g > 239 ? 255 : fill.g + 16),
                                              (BYTE)(fill.b > 239 ? 255 : fill.b + 16) };
+                    } else {
+                        fill = Color{ 255, (BYTE)(fill.r < 16 ? 0 : fill.r - 16),
+                                             (BYTE)(fill.g < 16 ? 0 : fill.g - 16),
+                                             (BYTE)(fill.b < 16 ? 0 : fill.b - 16) };
+                    }
+                }
             }
             FillRound(paint, base, widthPx, heightPx, t, Sc(kTileRadius, dpi), fill);
+            StrokeElevationRound(paint, base, widthPx, heightPx, t, Sc(kTileRadius, dpi), Sc(1, dpi),
+                                 p.tileActiveBorder, p.tileActiveBorderBottom);
         } else {
             FillRound(paint, base, widthPx, heightPx, t, Sc(kTileRadius, dpi), held ? p.tileBorder : (hovered ? p.tileHover : p.tileOff));
-            StrokeRound(paint, base, widthPx, heightPx, t, Sc(kTileRadius, dpi), p.tileBorder);
+            StrokeElevationRound(paint, base, widthPx, heightPx, t, Sc(kTileRadius, dpi), Sc(1, dpi),
+                                 p.tileBorder, p.tileBorderBottom);
         }
         const Color fg = on ? onAcc : p.text;
         DrawGlyph(paint, base, widthPx, heightPx, row.tileGlyph[i],
@@ -882,7 +1006,7 @@ void PaintPanel(HDC dc, int widthPx, int heightPx, const PanelState& state, int 
         const Color cardFill = p.cardFill;
         const Color cardEdge = p.cardEdge;
         FillRound(paint, base, widthPx, heightPx, card, Sc(kCardRadius, dpi), cardFill);
-        StrokeRound(paint, base, widthPx, heightPx, card, Sc(kCardRadius, dpi), cardEdge);
+        StrokeRound(paint, base, widthPx, heightPx, card, Sc(kCardRadius, dpi), Sc(1, dpi), cardEdge);
 
         const int innerX = card.x + Sc(kCardPadX, dpi);
         const int innerW = card.w - Sc(kCardPadX * 2, dpi);
@@ -957,7 +1081,8 @@ void PaintPanel(HDC dc, int widthPx, int heightPx, const PanelState& state, int 
         const bool held = state.pressed == target;
         if (held || hovered) {
             FillRound(paint, base, widthPx, heightPx, r, Sc(kTileRadius, dpi), held ? p.tileBorder : p.tileHover);
-            StrokeRound(paint, base, widthPx, heightPx, r, Sc(kTileRadius, dpi), p.tileBorder);
+            StrokeElevationRound(paint, base, widthPx, heightPx, r, Sc(kTileRadius, dpi), Sc(1, dpi),
+                                 p.tileBorder, p.tileBorderBottom);
         }
         DrawGlyph(paint, base, widthPx, heightPx, g, r.x + r.w / 2, r.y + r.h / 2, fg, dpi, 15);
     };
@@ -1073,7 +1198,7 @@ Rect FooterExitRect(int dpi, int buttonCount) {
 
 static int HitTestImpl(int x, int y, int dpi, int totalButtons, bool tileBodyOnly) {
     if (totalButtons <= 0) totalButtons = 4;
-    if (totalButtons > 6) totalButtons = 6;
+    if (totalButtons > 7) totalButtons = 7;
     for (int i = 0; i < totalButtons; i++) {
         Rect t = TileRect(i, dpi, totalButtons);
         // Click area includes the caption; hover area is the box alone, because that is the shape

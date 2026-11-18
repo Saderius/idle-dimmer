@@ -21,7 +21,7 @@ Priority order for all decisions:
 | Compiler | Bundled Zig `cc` (`build-tools\zig-x86_64-windows-0.15.2`), invoked by `build.ps1` |
 | Flags | `-Os -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--subsystem,windows -s -municode` |
 | Linked | ole32, oleaut32, wbemuuid, winrt (l1-1-0, string), shell32, user32, gdi32, advapi32, wtsapi32, dwmapi, d3d11, dxgi, windowscodecs, uuid |
-| Output | `IdleDimmer.exe`, ~282 KB (MEASURED 2026-11-03, clean WARP upload-device candidate: 288,768 bytes; temporary timing counters removed) |
+| Output | `IdleDimmer.exe`, ~300 KB (MEASURED 2026-11-05, 7th Voice input tile: 307,200 bytes) |
 | Runtime deps | OS DLLs only (no VC runtime, no .NET, no Electron). `dxva2.dll` is resolved by name at first use, never linked |
 
 The build also runs `tools\build-panel-icons.ps1` before compiling: it rasterizes
@@ -217,10 +217,24 @@ does not establish the physical state or driver success of every monitor.
 
 While settling/off is active, `ScheduleNext` removes the idle-check timer and `Check` returns
 before media, audio or fullscreen decisions. Thus those decisions cannot wake an explicit off
-session or immediately re-arm it. There is no off retry timer or polling while settled off.
+session or immediately re-arm it. There is no unprompted off polling while settled off. However,
+when Windows broadcasts `PBT_POWERSETTINGCHANGE` (`GUID_CONSOLE_DISPLAY_STATE == 1` or `GUID_MONITOR_POWER_ON == 1`)
+or `WM_DISPLAYCHANGE` indicating that displays or bus topology have renegotiated without any user input
+having arrived, `displaypower::Session::ShouldReassertOff` identifies this as a spurious wake (MEASURED 2026-11-07:
+successfully held displays off past the 5-minute DPMS renegotiation for 38 minutes).
+Rather than competing synchronously during driver modesetting, the app arms a 2000 ms debounce settle timer
+`kDisplayOffReassertTimer`. When the settle timer fires without user interaction, it re-affirms monitor standby via
+`DefWindowProcW(window, WM_SYSCOMMAND, SC_MONITORPOWER, 2)`. Re-assertions are bounded by `kMaxReasserts` (10)
+with a 60-second sliding quiet reset window to prevent runaway loops while accommodating occasional DisplayPort glitches.
+When genuine user input occurs (`WM_INPUT`), `WakeDisplays` calls `displayOff.Cancel()`, resetting `reassertCount` to 0,
+killing `kDisplayOffReassertTimer`, and restoring the display without obstruction. If the reassert budget is ever
+exhausted, the session cleanly transitions to normal scheduling.
 At commit, the last-input timestamp becomes the input fence. `WM_INPUT` parses the packet
-**before** considering wake: zero-motion/no-button mouse packets and stale events are ignored.
-Fresh meaningful input posts a generation-tagged restore. A completed wake/cancel invalidates
+**before** considering wake: `displaypower::IsPhysicalInput` rejects software-generated synthetic input
+where `hDevice == NULL` (such as background tools calling `SendInput` or simulating Alt/hotkeys), matching
+Windows native DPMS behavior where only physical hardware input wakes the display. Zero-motion/no-button
+mouse packets and stale events are likewise ignored.
+Fresh meaningful physical input posts a generation-tagged restore. A completed wake/cancel invalidates
 old deferred work, ends the session and grants a full idle threshold before automatic off can
 be considered again. `dimmed` still records the dark interval for statistics when no brightness
 was changed; it is not an instruction to issue repeated hardware requests.
@@ -269,6 +283,7 @@ executed while the user's no-run instruction applies.
 |---|---|---|
 | Media playing | WinRT `GlobalSystemMediaTransportControlsSessionManager` | Accessed through hand-written read-only COM vtables (prefix-only interface structs — no MIDL, no winmd). `MediaPlaying()` returns `1` playing, `0` none, `-1` unknown; **unknown also blocks dimming** (fail toward not disturbing the user). States 4 (Playing) and 5 (Paused) both block — conservative: an active media session counts as "in use" (the inline comment's "Changing" label for 5 is stale; enum value 5 is Paused). Initialisation is lazy and the async operation is never left outstanding — §7.1. **Panel tile: Media.** |
 | Audio rendering ("Sound") | WASAPI (`IAudioSessionManager2`) | `audio::AnyActive()` in `AudioPlayback.h`: any non-system session in `AudioSessionStateActive` on the default render endpoint. Panel tile: **Sound**, and it is a switch of its own because it answers a question SMTC cannot — a player that never publishes a session. `MediaInUse()` asks Media first and Sound second, and one positive answer is enough; unknown still pauses dimming. See §7.2 for the measurement that forced it. |
+| Voice input ("Voice input") | WASAPI (`IAudioSessionManager2` on `eCapture`) | `audio::AnyCaptureActive()` in `AudioPlayback.h`: any non-system session in `AudioSessionStateActive` on default capture endpoints (`eConsole` and `eCommunications`). Panel tile: **Voice input**, with target `hitTileVoice`. Pauses dimming while speech, voice typing (Win+H), voice access, dictation, or call/recording apps use the microphone. When no microphone is plugged in, resolves to 0 (no voice input). |
 | Full-screen app | `SHQueryUserNotificationState` (`QUNS_BUSY`, `QUNS_RUNNING_D3D_FULL_SCREEN`, `QUNS_PRESENTATION_MODE`) **or** foreground window rect ≥ monitor rect | Covers games/presentations and borderless-fullscreen windows |
 | Session locked | `WTSRegisterSessionNotification` → `WM_WTSSESSION_CHANGE` | Lock restores immediately and drops the keep-awake request; unlock re-arms with a fresh grace |
 | Sleep/shutdown | `WM_POWERBROADCAST` (`PBT_APMSUSPEND`/`RESUME`), `WM_QUERYENDSESSION`, `WM_ENDSESSION` | Suspend restores brightness and resets the media objects; resume starts a fresh grace |
@@ -316,6 +331,12 @@ Latitude and cost, stated plainly:
 
 `--diagnose` reports the two signals separately (`Media session (SMTC):`, `Audio playback (WASAPI):`, `Audio sessions: N active of M`) precisely because the interesting case is one saying "not playing" while the other says "playing".
 
+### 7.3 Voice input protection (`ProtectVoice`, `protectVoice`, `hitTileVoice`, `gVoice`)
+
+Windows Voice Typing (Win+H), Voice Access, speech recognition, dictation, and apps such as Discord, Teams, or browser audio recording open a capture stream on the default recording endpoint. When `ProtectVoice` is enabled in `settings.ini` (the default, corresponding to the runtime flag `protectVoice` and panel target `hitTileVoice` with icon `gVoice`), `VoiceInUse()` calls `audio::AnyCaptureActive()` in `AudioPlayback.h`.
+
+If any non-system session is in `AudioSessionStateActive` on `eCapture` across `eConsole` and `eCommunications`, dimming is paused with user-visible status `Paused for voice input`. If no capture endpoint is attached (e.g. desktop with no microphone), WASAPI returns `ERROR_NOT_FOUND` (`0x80070490`), which `audio::CaptureVerdict()` resolves cleanly to `0` (not in use), allowing normal dimming rather than indefinitely pausing.
+
 ## 8. Power policy ownership
 
 While enabled: `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)`.
@@ -330,7 +351,7 @@ While enabled: `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_
 - **Descent plumbing**: `DescentBucket(idle, threshold)` is a pure function — the same reasoning as `ShouldDim`, extracted so `--self-test` can prove it — mapping elapsed idle time onto `d0`…`d5`, clamping at both ends and guarding a zero threshold. `UpdateTray()` reads Windows' own last-input counter (the same source the dim decision uses, so the icon cannot disagree with what `Check()` is about to do) and calls `EnsureDescentIcon()`, which caches the loaded frame and only reloads when the bucket actually changes. `LoadIcons()` drops the cache on a theme change, because a frame is baked for one theme variant.
 - **Theme variants** follow Microsoft's app-icon guidance (separate light/dark assets for theme-sensitive areas; learn.microsoft.com/windows/apps/design/iconography/app-icon-design): the active variant is chosen from the documented `HKCU\...\Themes\Personalize\SystemUsesLightTheme` value (1 = light Windows/taskbar → `*-onlight-*.ico` dark glyphs; 0 → `*-ondark-*.ico` light glyphs). Live updates via `WM_SETTINGCHANGE` filtering `ImmersiveColorSet` + `WM_THEMECHANGED`, reloading only when the value actually changed (same guard Windows Terminal ships for its own taskbar icon — the broadcast also fires on lock/UAC).
 - **States (UNVERIFIED 2026-10-27 for design 4's separated bulb)**: design 4's enabled and dimmed bulb now has an outer outline, a transparent inset band, and an inner fill. Its `build-icons.ps1` mapping is `on  = 'tray-dimmer-pick4SingleChevron-separated.svg'`; `dim` uses that same SVG with its existing blue tint. Enabled retains the normal `on` tint (white on dark / `#202020` on light), and disabled keeps the original outline in the `off` tint. The new SVG reuses the bulb path for the outline and scaled inner body, leaving actual alpha transparency between them; it preserves the chevron. The previous solid-filled bulb had no transparent separation. For this update Sharp renders the SVG at the pipeline's source resolution, then `Refit-Mask`, `Scale-Mask`, `Set-Tint` and `Write-Ico` generate the existing native sizes. The other tray designs retain their artwork. Design 5 still uses descent frames with `off`/`dim`. Loaded with `LoadImageW(LR_LOADFROMFILE)`; `MakeIcon()` remains the missing-file fallback. The panel bulb now uses the same separated outline and inset fill; see the panel artwork notes below.
-- **Sizing**: the process declares per-monitor-v2 DPI awareness at startup (`SetProcessDpiAwarenessContext` via GetProcAddress, `SetProcessDPIAware` fallback), so all metrics are true. `TrayIconSize()` requests exactly `SM_CXSMICON` scaled by the DPI of the monitor that actually hosts the taskbar (`GetDpiForWindow(GetShellWindow())`) = 32 px on this 200 %-scaled machine. Handing the shell a *larger* icon is not ignored, just resampled: 48 px produced a glyph identical to the 32 px frame scaled by 32/48, so the extra pixels only cost sharpness. `Shell_NotifyIconGetRect` — the shell API for the exact cell rect — returns E_FAIL on this Windows build, so positioning falls back to the measured constant.
+- **Sizing (UNVERIFIED 2026-11-18, pending user audit)**: `tools\set-app-manifest.ps1` runs as part of `build.ps1` to embed an `RT_MANIFEST` (`PerMonitorV2,PerMonitor`) into `IdleDimmer.exe` so Windows locks Per-Monitor v2 DPI awareness at process creation, before `wWinMain` or `SetThreadDesktop` executes; `DeclareDpiAwareness()` (`SetProcessDpiAwarenessContext` via `GetProcAddress`, `SetProcessDPIAware` fallback) remains as runtime fallback. `MonitorDpi()` resolves `GetDpiForMonitor` (`MDT_EFFECTIVE_DPI`) dynamically from `shcore.dll` without adding a hard link dependency. `TaskbarDpi()` queries the monitor hosting `Shell_TrayWnd`, and `TrayIconSize()` / pure `TrayIconPxForDpi()` requests `GetSystemMetricsForDpi(SM_CXSMICON, dpi)` with a `MulDiv(16, dpi, 96)` fallback (replacing the former bug where `GetDpiForWindow(GetShellWindow())` queried `Progman`, returned `0`, fell back to static sign-in System DPI, and passed the metric index `SM_CXSMICON` = 49 to `MulDiv`). `RefreshIconsIfNeeded()` reloads icons only when `TaskbarIsLight()` or `TrayIconSize()` (`trayIconPx`) changed, driven by `WM_DPICHANGED`, `WM_DISPLAYCHANGE`, `WM_SETTINGCHANGE`, `WM_THEMECHANGED`, and `TaskbarCreated` — adding zero idle wakeups. Handing the shell a *larger* icon is not ignored, just resampled: 48 px produced a glyph identical to the 32 px frame scaled by 32/48, so the extra pixels only cost sharpness. `Shell_NotifyIconGetRect` — the shell API for the exact cell rect — returns E_FAIL on this Windows build, so positioning falls back to the measured constant.
 - **Design picker**: the panel's "Tray icon" tile opens a native popup showing the five designs as icon-only preview bitmaps side by side (`MF_MENUBARBREAK` columns), the active one with a drawn box outline (`COLOR_HIGHLIGHT`). Previews composite the icon's straight-alpha pixels (from `GetIconInfo`+`GetDIBits` — `DrawIconEx` misrenders alpha icons) over `GetSysColor(COLOR_MENU)`, picking the variant that matches that background. Design 5 previews its mid-descent frame `d2`, since it has no `on`. The selection is saved as `Icon=1..5` and applied immediately (`kIconFirst` popup ids 120–124; `kIconDesignCount` in `IdleDimmer.cpp` must match `$designs` in `build-icons.ps1`).
 - **Executable application icon**: `tools\set-app-icon.ps1` runs as part of `build.ps1`, embedding `icons\tray4-app-ondark.ico` — design 4 (bulb and single chevron), 8 sizes from 16 to 48 px — into `IdleDimmer.exe` using `kernel32` resource update APIs (`BeginUpdateResourceW`/`UpdateResourceW`/`EndUpdateResourceW`). This provides the native icon in Windows Explorer, Task Manager, and the window class without external resource compiler dependencies. It used to embed design 3 (`tray3-ondark-on.ico`, horizon sun and arrow) until 2026-10-26; the executable and the tray therefore showed different identities.
 
@@ -341,11 +362,21 @@ While enabled: `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_
 
 The panel is a second window in the same process: `WS_POPUP | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST`, class `IdleDimmerPanel`, painted entirely by `PaintPanel(HDC, …)` in `Flyout.cpp`. `WS_EX_TOOLWINDOW` keeps it out of the taskbar and Alt+Tab.
 
-**UNVERIFIED 2026-10-26, pending user audit:** `ShowPanel()` selects the monitor from the tray
-click and uses `ReserveTaskbarSpace` to exclude the expanded auto-hidden taskbar bounds from
+**UNVERIFIED 2026-11-18, pending user audit:** `ShowPanel()` selects the monitor from the tray
+click, resolves that monitor's live effective DPI via `MonitorDpi(monitor, window)` (replacing the
+former `GetDpiForWindow(window)` call on the hidden primary-monitor host window, which sized the
+flyout 40% oversized on 125% secondary monitors when the primary display was 175%), and uses
+`ReserveTaskbarSpace` to exclude the expanded auto-hidden taskbar bounds from
 `SHAppBarMessage(ABM_GETTASKBARPOS)`. `AnchorPanel` then places the panel at the usable area's
 bottom-right corner with `kPanelEdgeGap` = 12 logical pixels on both edges, following
 [EarTrumpet's positioning source](https://github.com/File-New-Project/EarTrumpet/blob/master/EarTrumpet/UI/Views/FlyoutWindow.xaml.cs).
+`panelDpi()` preserves the exact `panelEntranceDpi` when client width matches, keeping layout,
+painting (including `StrokeRound` scaled by `Sc(1, dpi)`), and hit-testing aligned across
+fractional and custom scales. When Display Settings scaling or display topology changes while the
+panel is already open, `WM_DPICHANGED` (in `PanelProc` and `WndProc`) and `WM_DISPLAYCHANGE` hide
+the panel immediately via `ShouldDismissPanelOnDpiChange(panelOpening, visible)` (matching Windows
+11 Quick Settings so the next open lays out fresh and restarts `NativeBackdrop` cleanly), while
+ignoring the synchronous `WM_DPICHANGED` fired inside `ShowPanel()` while `panelOpening` is true.
 The previous cursor-centered placement (`cursor.x - width / 2`) made the resting position
 depend on which tray cell had been clicked; that mechanism has been removed.
 
@@ -583,7 +614,7 @@ Contents, top to bottom, and the CSS each is measured from:
 
 | Element | Design source | Notes |
 |---|---|---|
-| Tiles: 6 across 2 rows (3+3; a shorter count is a prefix of the same list), 46 px boxes, 10 px gutters | `.tilegrid` | Dimming / Media / Sound / Full screen / Off at idle / Start at login, with targets `hitTileDimming`, `hitTileMedia`, `hitTileSound`, `hitTileFullscreen`, `hitTileOffMode`, `hitTileAutostart`. One table (`TileTargetForIndex`) feeds both the painter and the hit test, so a tile cannot be drawn as one control and hit-tested as another. The switch from one row to two happens at 5 buttons and is driven by `kRowPitch` in `DividerY`/`PanelHeight`, so nothing else in the stack moves |
+| Tiles: 7 across 2 rows (4+3; a shorter count is a prefix of the same list), 46 px boxes, 10 px gutters | `.tilegrid` | Dimming / Media / Sound / Voice input / Full screen / Off at idle / Start at login, with targets `hitTileDimming`, `hitTileMedia`, `hitTileSound`, `hitTileVoice`, `hitTileFullscreen`, `hitTileOffMode`, `hitTileAutostart`. One table (`TileTargetForIndex`) feeds both the painter and the hit test, so a tile cannot be drawn as one control and hit-tested as another. The switch from one row to two happens at 5 buttons and is driven by `kRowPitch` in `DividerY`/`PanelHeight`, so nothing else in the stack moves |
 | Half-tone rule, full bleed | `.sep` | `.sep` spans the flyout; it is not inset by the content padding |
 | WinUI-style slider (UNVERIFIED 2026-10-27): leading clock, track, trailing value | `.slider-row`, `.track-wrap`, `.stime` | thin antialiased track, fixed outer thumb ring and resizing inner accent disc; linear mapping and invisible magnets retained |
 | Half-tone rule, full bleed | `.sep` | `.sep` divider before power card |
@@ -754,9 +785,51 @@ uptime yet is not 0% and must not render as a full bar. **UNVERIFIED on a live p
 > `#8BBBD4`. The swatch comparison is the user's, from a screenshot of Windows' own Quick Settings
 > next to the app's panel; the self-test proves the pipeline from value to pixel, not the swatch.
 >
-> **NOT MEASURED 2026-10-24: light theme.** The same entry is assumed there, because the accent is a
-> system colour rather than a theme colour. The user's screenshot — and therefore the only visual
-> verification of either index — is the dark theme.
+> **MEASURED 2026-11-04: Light theme uses `AccentPalette[4]`.** On Windows 11 Light Mode, active
+> Quick Settings tiles do not use the pastel entry 1 (`#A6C8E0`); they use darker shade
+> `AccentPalette[4]` (`#445D82`), providing strong contrast against the light acrylic plate.
+> Glyph colour resolves to white (`onAccent` = `#FFFFFF`) because luminance of entry 4 is ≤ 140.
+> Hover deepens the tile by (-24, -32, -33), mirroring the dark theme lift.
+>
+> **MEASURED 2026-11-04: Button elevation outlines, smooth corner arcs, and bottom drop shadows (`StrokeElevationRound`).**
+> In Windows 11 Quick Settings (WinUI 3), buttons and tiles are framed with an **Elevation Border**
+> (`ControlElevationBorderBrush` for inactive tiles, `AccentControlElevationBorderBrush` for active tiles)
+> rather than a flat, uniform stroke:
+>
+> - **Subpixel 4x4 Antialiasing (`FillRound` and `StrokeElevationRound`):**
+>   In accordance with AGENTS.md §10, all rounded rectangular controls use 4x4 box-downsampled
+>   supersampling (MSAA), eliminating integer binary stair-stepping on tile and button perimeters.
+>   Non-corner interiors fast-path directly into the pixel buffer for high performance.
+>
+> - **Continuous Corner Arc Interpolation:**
+>   Instead of a rigid 45-degree angle cutoff (`dy >= dx`), bottom corner arcs continuously interpolate
+>   stroke color from `cTopSides` at the corner equator to `cBottom` at the bottom edge, eliminating
+>   the jagged transition notch and producing smooth, natural corner curves.
+>
+> - **Inactive tiles (`tileBorder` and `tileBorderBottom`):**
+>   - Top and side edges are outlined with `ControlStrokeColorDefault` (Light Mode: `RGBc(0, 0, 0, 15)`,
+>     6% black, measuring `#EBECEC` over button face; Dark Mode: `RGBc(255, 255, 255, 23)`, 9% white).
+>   - Bottom edge is shaded with `ControlStrokeColorSecondary` (`tileBorderBottom`, Light Mode:
+>     `RGBc(0, 0, 0, 41)`, 16% black, measuring `#D2D3D3` over button face; Dark Mode: `RGBc(255, 255, 255, 15)`, 6% white).
+>     This darker bottom stroke creates the optical illusion of an elevated 3D surface casting a subtle shadow.
+>
+> - **Active tiles (`tileActiveBorder` and `tileActiveBorderBottom`):**
+>   - Top and side edges use a light highlight stroke (`ControlStrokeColorOnAccentPrimary`, Light Mode:
+>     `RGBc(255, 255, 255, 20)`, 8% white highlight; Dark Mode: `RGBc(255, 255, 255, 56)`, 22% white).
+>   - Bottom edge uses a softened dark shadow stroke (`ControlStrokeColorOnAccentSecondary`, Light Mode:
+>     `RGBc(0, 0, 0, 48)`, 19% black shadow; Dark Mode: `RGBc(0, 0, 0, 52)`, 20% black).
+>   - Windows native Quick Settings tiles sit directly on the flyout plate without an exterior drop shadow;
+>     all elevation depth is rendered purely through the internal elevation border stroke.
+>
+> - **DPI-aware stroke geometry:** `StrokeElevationRound` scales stroke width with `Sc(1, dpi)`
+>   (1 px at 96 DPI, 2 px at 200% scaling), replacing hardcoded 1px inner insets.
+>
+> - **Typography matches WinUI 3 caption optical sizing (`ResolveUIFont`):**
+>   In Windows 11 Quick Settings, button captions use WinUI 3's `CaptionTextBlockStyle`, which specifies
+>   `Segoe UI Variable` at optical size `Small` (8-11 pt / <= 13 logical px) with wider tracking and
+>   sturdier apertures for crisp legibility under icons. `ResolveUIFont` probes font availability once
+>   via `GetTextFaceW` and caches the face name: preferring `Segoe UI Variable Small`, falling back to
+>   `Segoe UI Variable Text` and classic `Segoe UI` on older platforms.
 >
 > **Tile hover paints the highlight swatch.** An ON tile rests at entry 1 and highlights to entry 0
 > (`SystemAccentHover()`, printed by `--diagnose` as `Accent highlight:`), so a hovered tile shows
@@ -859,9 +932,13 @@ recorded and persisted for diagnostics, but the card does not display it. Before
 printed that scheduler counter - 12,774 on this install - a number that had nothing to do with the
 screen waking.
 
-**"Last dim" is a plain minute count** (`FormatWhen`), rendered as `3 min` / `1581 min`.
-Minutes never roll up into hours or days: that is the requested format, so a dim from yesterday
-reads as a large minute count rather than a clock time. The count comes from the wall stamp, not a
+**"Last dim" rolls up into human-readable elapsed intervals** (`FormatWhen`):
+intervals under an hour render as `X min` (e.g. `0 min`, `59 min`), intervals between 1 hour and
+24 hours render as `X h Y min` (e.g. `5 h 44 min`, or `1 h` when exactly on the hour), and
+intervals of a day or more render as `X d Y h` (e.g. `1 d 2 h`, or `1 d` when zero remaining hours).
+Earlier builds formatted elapsed time as a raw minute count (`1581 min`), which became hard to parse
+at a glance when the system had been running for days; the human-readable tiers keep the display
+intuitive while fitting comfortably in the card row. The count comes from the wall stamp, not a
 process tick, so it survives a reboot; `lastDimKnown` supplies the em dash when an old `stats.bin`
 has no stamp at all.
 
@@ -1059,7 +1136,7 @@ All state lives next to the exe (`folder\…`):
 
 | File | Content | Lifecycle |
 |---|---|---|
-| `settings.ini` | `[Settings] Enabled, ProtectMedia, ProtectSound, ProtectFullscreen, IdleMinutes, Icon, OffMinutes, OffInsteadOfDim, Acrylic, AcrylicLive` — exactly one section, no BOM, CRLF, fixed key order | Rewritten whole by `SaveSettings()` (temp file + rename) on any toggle/preset/design change; the startup heal adds missing keys (`ProtectSound=1`, `OffMinutes=0`, `OffInsteadOfDim=0`, `Acrylic=1`) to a file written before they existed |
+| `settings.ini` | `[Settings] Enabled, ProtectMedia, ProtectSound, ProtectVoice, ProtectFullscreen, IdleMinutes, Icon, OffMinutes, OffInsteadOfDim, Acrylic, AcrylicLive` — exactly one section, no BOM, CRLF, fixed key order | Rewritten whole by `SaveSettings()` (temp file + rename) on any toggle/preset/design change; the startup heal adds missing keys (`ProtectSound=1`, `ProtectVoice=1`, `OffMinutes=0`, `OffInsteadOfDim=0`, `Acrylic=1`) to a file written before they existed |
 | `brightness-recovery.bin` | `Saved { magic 0x53444932 ('SDI2'), count, panels[4]{ path[1024], brightness } }` | Created before dimming, deleted on restore; validated on load (magic, count 1–4, path must contain `WmiMonitorBrightnessMethods.`, brightness ≤ 100) |
 | `ddc-recovery.bin` | `DdcSaved { magic 0x31434444 ('DDC1'), count, monitors[8]{ desc[128], brightness, min, max } }` | Same lifecycle as `brightness-recovery.bin`, for the DDC/CI external-monitor path; validated on load (magic, count 1–8, terminated description, brightness ≤ 100). Written only when at least one monitor answered |
 | `stats.bin` | `PersistedStats { magic 0x53545453 ('STTS'), version 1, wakeCount, dimCount, restoreCount, dimmedMs, lastDimWallMs }` | Written on every dim/restore and on every dimmed scheduler check; read once at startup into `sessionstats::Seed()`. Rejected on magic or version mismatch, which silently leaves the counters at zero |
@@ -1073,7 +1150,7 @@ The file is parsed by `ParseSettings` (raw text in, settings out) and written by
 is the only I/O around them.
 
 **Writing is canonical.** Exactly one `[Settings]` section, no UTF-8 BOM, CRLF line endings, and
-the keys in the fixed order `Enabled`, `ProtectMedia`, `ProtectSound`, `ProtectFullscreen`, `IdleMinutes`, `Icon`, `OffMinutes`, `OffInsteadOfDim`, `Acrylic`, `AcrylicLive`.
+the keys in the fixed order `Enabled`, `ProtectMedia`, `ProtectSound`, `ProtectVoice`, `ProtectFullscreen`, `IdleMinutes`, `Icon`, `OffMinutes`, `OffInsteadOfDim`, `Acrylic`, `AcrylicLive`.
 The bytes are written to `settings.ini.tmp` and renamed over the target
 (`MoveFileExW` + `MOVEFILE_REPLACE_EXISTING`), so a crash mid-write cannot leave a truncated
 settings file.
@@ -1124,9 +1201,10 @@ and survived the change to the adaptive scheduler, which made it false.
 
 Error and pause states append their own text at the point of failure — for example
 `Paused for media playback` (an SMTC session is Playing/Paused), `Paused for audio playback`
-(no session, but WASAPI shows an active stream — §7.2), `Paused for full-screen app`, and
-`Media detection unavailable; dimming paused`. Those are set inline rather than from the
-`status` buffer and are not part of the gate.
+(no session, but WASAPI shows an active stream — §7.2), `Paused for voice input` (WASAPI capture
+shows active microphone / voice input stream), `Voice detection unavailable; dimming paused`,
+`Paused for full-screen app`, and `Media detection unavailable; dimming paused`. Those are set
+inline rather than from the `status` buffer and are not part of the gate.
 
 ## 11. Autostart
 
@@ -1143,7 +1221,7 @@ Error and pause states append their own text at the point of failure — for exa
 | `--status` | Make the running instance write `diagnostics.txt` (status/enabled/dimmed/threshold/checks/input-sink state); exit 1 if no instance |
 | `--menu` | Open (or close) the Quick Settings panel of the running instance. Flag name kept for compatibility; there is no separate menu any more |
 | `--self-test` | MEASURED 2026-11-01: PASS, 2,128 checks covering decisions, layout/hit tests, settings, icons, DDC/CI/audio classification, and transparent native-control compositing including the ribbon surfaces. Write the report and exit 0/1; no live compositor, tray instance, or hardware dim/restore test. A pass does not certify appearance. |
-| `--diagnose` | Report media API health (**SMTC sessions and the WASAPI audio fallback separately**, because they fail apart — §7.2), WMI brightness, panel levels, DDC/CI availability and every monitor's current level/range, the dim path that will be used, the displays-off delay, the live acrylic setting, fullscreen detection, autostart, threshold, icon design/theme variant/file presence; exit 1 only if media is unavailable or **both** brightness mechanisms are unavailable (can run alongside a live instance — dispatch happens before the mutex) |
+| `--diagnose` | Report media API health (**SMTC sessions and the WASAPI audio fallback separately**, because they fail apart — §7.2), voice input / microphone capture status (WASAPI capture), WMI brightness, panel levels, DDC/CI availability and every monitor's current level/range, the dim path that will be used, the displays-off delay, the live acrylic setting, fullscreen detection, autostart, threshold, icon design/theme variant/file presence, DPI awareness context, taskbar DPI, and per-monitor effective DPI / scale; exit 1 only if media is unavailable or **both** brightness mechanisms are unavailable (can run alongside a live instance — dispatch happens before the mutex) |
 | `--test-brightness` | Full hardware dim→verify minimum→restore cycle per mechanism, report PASS/FAIL with per-monitor before/dimmed/restored levels, then quit |
 | `--acrylic-test` | Run the real capture→blur→tint pipeline once over the busiest desktop region, write `acrylic-sample.bmp`, report fine/coarse detail before and after; exit 0 only when fine detail drops by more than half while coarse structure survives (a blur, not a flat fill) |
 | `--panel-shot` | Software fallback only: render through the painter into `panel-shot.bmp`, starting a software capture session if needed. When native composition is active, write the runtime report instead and direct the auditor to an ordinary screenshot tool; the OS backdrop cannot be read back as the app's DIB. Native acrylic needs no capture exclusion (§9.4). |

@@ -44,7 +44,8 @@ $codeFiles = @(
     # The guard predicate lives in a header of its own so --self-test can pin the
     # maximised-window regression. A gate that did not scan it would not see a change to it.
     'ScreenGuard.h', 'DisplayPower.h', 'Acrylic.h', 'Acrylic.cpp',
-    'NativeBackdrop.h', 'NativeBackdrop.cpp', 'NativeCompositionAbi.h', 'tools\build-acrylic-noise.ps1'
+    'NativeBackdrop.h', 'NativeBackdrop.cpp', 'NativeCompositionAbi.h', 'tools\build-acrylic-noise.ps1',
+    'tools\set-app-manifest.ps1', 'AudioPlayback.h'
 ) | Where-Object { Test-Path $_ }
 
 $code = ($codeFiles | ForEach-Object { Get-Content $_ -Raw }) -join "`n"
@@ -125,10 +126,23 @@ $liveTerms = @(
     'panelHover'              # hover/press state must be copied into PanelState, not just tracked
     'HitTestHover'            # hover geometry is the tile body; click geometry includes the caption
     'AccentPalette[1]'        # which entry of the ramp is the resting tile fill, and why
+    'AccentPalette[4]'        # light theme resting tile fill in Windows 11 Quick Settings
+    'StrokeElevationRound'    # Fluent 2 button elevation outline and bottom drop shadow
+    'tileBorderBottom'        # darker secondary stroke on button bottom edge for depth
+    'ResolveUIFont'           # probe and cache Segoe UI Variable Small for caption optical sizing
+    'Segoe UI Variable Small' # WinUI 3 caption optical sizing for button subtitles
     'BlitPanelIcon',          # panel glyphs: 4x alpha mask -> area-filtered, tinted DIB pixels
     'build-panel-icons',      # SVG -> 80px alpha PNG -> generated header, run before the compile
     'DimManual',              # manual dimming with 2-second input grace period
     'set-app-icon',           # embeds tray icon as executable's main application icon
+    'set-app-manifest',       # embeds PerMonitorV2 RT_MANIFEST without external tools
+    'RT_MANIFEST',            # process-default DPI awareness locked at creation
+    'GetDpiForMonitor',       # dynamic shcore.dll per-monitor effective DPI query
+    'MonitorDpi',             # monitor-targeted DPI lookup replacing hidden-window DPI
+    'TrayIconPxForDpi',       # pure small-icon pixel sizing with 16 px logical fallback
+    'ShouldDismissPanelOnDpiChange', # ignore ShowPanel cross-monitor WM_DPICHANGED; hide when open
+    'RefreshIconsIfNeeded',   # reload tray icons on theme or DPI change only
+    'WM_DPICHANGED',          # respond to live Display Settings scale changes
     'Build-AppIcon',          # generates the executable's icon from the plain design-4 outline
     'tray4-app-ondark.ico',   # the embedded app icon: outline, not the tray's inset-fill "on" state
     'SliderMagnet',           # one-way preset magnet: 2% pull-in, ~1 px release, click never snaps
@@ -172,6 +186,9 @@ $liveTerms = @(
     'kManualSettleMs',        # manual pre-off settle, not input blocking after off
     'kDisplayOffApply',       # stale posted work rejected by session generation
     'kDisplayOffDelayTimer',
+    'kDisplayOffReassertTimer', # re-affirms standby after spurious wake / DisplayPort renegotiation
+    'ShouldReassertOff',      # pure decision identifying unprompted display power-on
+    'IsPhysicalInput',        # filters out software-synthesized SendInput keystrokes from background tools
     'DefWindowProcW',         # one OS power command on our own window, no broadcast fan-out
     '-NoRun',                # explicit build-only workflow; never execute the app
     'SC_MONITORPOWER'          # display standby request: how the displays are switched off
@@ -187,6 +204,11 @@ $liveTerms = @(
     'SetThreadDesktop'        # the worker must be on WinSta0\Default or it captures a blank desktop
     'ProtectSound'            # the Sound switch: audio-rendering protection, separate from Media
     'hitTileSound'            # the tile that toggles it
+    'ProtectVoice'            # the Voice switch: voice-input / microphone protection
+    'hitTileVoice'            # the tile that toggles voice input protection
+    'Voice input'             # the tile caption for voice input protection
+    'gVoice'                  # microphone icon glyph
+    'AnyCaptureActive'        # WASAPI microphone/capture session walk in AudioPlayback.h
     'hitTileOffMode'          # the tile that toggles "off at idle"
     'Off at idle'             # the tile caption for the off-instead-of-dim policy
     '#222222'                 # the bottom ribbon colour on a dark theme, as Windows reports it
@@ -211,6 +233,7 @@ foreach ($t in $liveTerms) {
 # mechanism is replaced.
 $staleClaims = @(
     'The flyout retains a D3D device between openings', # rejected cache increased hidden driver cycles
+    'GetDpiForWindow(GetShellWindow())', # GetShellWindow() is Progman and returned 0; use Shell_TrayWnd + GetDpiForMonitor
     'Native animation always uses a timer-driven update loop', # compositor clock is preferred
     'Every commit publishes a release', # releases are explicitly dispatched drafts
     'dims first when nothing is dimmed, then switches the displays off immediately',
@@ -287,10 +310,11 @@ $staleClaims = @(
     # The age used to be computed from two clocks (process tick in-session, wall clock across
     # restarts). The row now has one source, so the two-branch description must not return.
     'computes the age on two branches',
-    # A clock-time + compact-age variant of "Last dim" shipped once and was rejected: the user
-    # wants a plain minute count. Keep the clock-time wording out of the docs.
+    # A clock-time + compact-age variant of "Last dim" shipped once and was rejected.
+    # Raw minute counts (e.g. 1581 min) were later replaced by human-readable intervals (hours/days).
     'local clock time plus a compact age',
     '09:14 (now)',
+    'Minutes never roll up into hours or days',
     # WMI was the ONLY brightness mechanism until 2026-10-31, so the docs described every dim as
     # an internal-panel set. On a desktop that meant nothing dimmed at all (0x8004100C,
     # "Internal panels: 0"). External monitors are dimmed over DDC/CI now; the internal-only

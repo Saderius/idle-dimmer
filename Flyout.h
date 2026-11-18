@@ -165,6 +165,7 @@ struct PanelState {
     bool dimmed;             // screen is at 0% right now
     bool mediaGuard;         // "pause while media plays" (Windows media sessions, SMTC)
     bool soundGuard;         // "pause while any app renders audio" (WASAPI fallback)
+    bool voiceGuard;         // "pause while voice input runs" (WASAPI capture)
     bool fullscreenGuard;    // "pause for full-screen apps"
     bool offMode;            // "displays off at the idle threshold instead of dimming"
     bool autostart;          // Run key present
@@ -238,7 +239,7 @@ static inline bool RectContainsPoint(RECT r, POINT p) {
 // the app's persistence and side effects rather than duplicating them.
 enum HitTarget {
     hitNone = 0,
-    hitTileDimming, hitTileMedia, hitTileSound, hitTileFullscreen, hitTileOffMode,
+    hitTileDimming, hitTileMedia, hitTileSound, hitTileVoice, hitTileFullscreen, hitTileOffMode,
     hitTileIcon, hitTileAutostart, hitTileFolder,
     hitSliderTrack, hitDimNow, hitFooterGear, hitDisplaysOff, hitFooterExit,
 };

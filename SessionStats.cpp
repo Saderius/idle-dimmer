@@ -95,7 +95,25 @@ int FormatWhen(unsigned long long tickOrDeltaMs, bool past, wchar_t* out, int ca
         n = swprintf(tmp, 64, L"%02llu:%02llu", h, m);
     } else {
         unsigned long long m = tickOrDeltaMs / 60000ULL;
-        n = swprintf(tmp, 64, L"%llu min", m);
+        if (m < 60) {
+            n = swprintf(tmp, 64, L"%llu min", m);
+        } else if (m < 1440) {
+            unsigned long long h = m / 60;
+            unsigned long long remM = m % 60;
+            if (remM == 0) {
+                n = swprintf(tmp, 64, L"%llu h", h);
+            } else {
+                n = swprintf(tmp, 64, L"%llu h %llu min", h, remM);
+            }
+        } else {
+            unsigned long long d = m / 1440;
+            unsigned long long remH = (m % 1440) / 60;
+            if (remH == 0) {
+                n = swprintf(tmp, 64, L"%llu d", d);
+            } else {
+                n = swprintf(tmp, 64, L"%llu d %llu h", d, remH);
+            }
+        }
     }
     if (n < 0) n = 0;
     if (n > 63) n = 63;

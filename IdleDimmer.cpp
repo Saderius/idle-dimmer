@@ -11,6 +11,9 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
 #endif
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
 #include "Flyout.h"
 #include <windows.h>
 #include <windowsx.h>   // GET_X_LPARAM/GET_Y_LPARAM, the VERSION_4 tray cursor anchor macros
@@ -106,7 +109,8 @@ static const UINT kCheckTimer=1, kTestTimer=2, kPanelTimer=3, kPanelMotionTimer=
 static const UINT kPanelDismiss=WM_APP+7;
 // --panel-shot: capture the panel's own rect to panel-shot.bmp (audit aid, see PanelProc).
 static const UINT kPanelShot=WM_APP+12;
-static const UINT kDisplayOffApply=WM_APP+14, kDisplayOffDelayTimer=7;
+static const UINT kDisplayOffApply=WM_APP+14, kDisplayOffDelayTimer=7, kDisplayOffReassertTimer=8;
+static uint32_t reassertTimerGen = 0;
 // --acrylic-pause: freeze the blur and clear the capture exclusion so the panel can be screenshotted.
 static const UINT kAcrylicPause=WM_APP+13;
 static const wchar_t* kPanelClass=L"IdleDimmerPanel";
@@ -136,6 +140,7 @@ static int DescentBucket(DWORD idle,DWORD threshold);
 static DWORD idleMs=120000;
 static int iconDesign=4;
 static bool taskbarLight=false;
+static int trayIconPx=0;
 static DWORD ClampIdleMinutes(long minutes){return minutes<1?1:(minutes>60?60:(DWORD)minutes);}
 static int ClampIconDesign(long design){return design<1?1:(design>kIconDesignCount?kIconDesignCount:(int)design);}
 // 0 = never switch the displays off. Up to an hour, matching the idle slider's range.
@@ -149,6 +154,7 @@ static bool enabled=true,protectMedia=true,protectFullscreen=true,locked=false,d
 // it publishes no Windows media session. Separate from protectMedia because the two signals answer
 // different questions and fail independently (IMPLEMENTATION.md §7.2).
 static bool protectSound=true;
+static bool protectVoice=true;
 // Live acrylic on the panel. On by default because the machine's native materials all degrade to a
 // flat tint (Acrylic.h); off gives the plain #2C2C2C plate and nothing is captured at all.
 static bool acrylicEnabled=true;
@@ -175,6 +181,8 @@ static HRESULT mediaError=S_OK;
 // the two signals fail independently and --diagnose has to say which one answered.
 static HRESULT audioError=S_OK;
 static int audioActiveSessions=0,audioTotalSessions=0;
+static HRESULT voiceError=S_OK;
+static int voiceActiveSessions=0,voiceTotalSessions=0;
 struct Panel { wchar_t path[1024]; BYTE brightness; };
 struct Saved { DWORD magic; DWORD count; Panel panels[4]; };
 static Saved saved={};
@@ -483,8 +491,55 @@ static bool SetKeepAwake(bool includeDisplay) {
     return SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED|
                                   (includeDisplay?ES_DISPLAY_REQUIRED:0))!=0;
 }
+
+static const GUID kGuidConsoleDisplayState = { 0x6fe69556, 0x704a, 0x47a0, { 0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47 } };
+static const GUID kGuidSessionDisplayStatus = { 0x2b84c20e, 0xad23, 0x4ddf, { 0x93, 0xdb, 0x5, 0xff, 0xbd, 0x7e, 0xfc, 0xa5 } };
+static const GUID kGuidMonitorPowerOn = { 0x02731015, 0x4510, 0x4526, { 0x99, 0xe6, 0xe5, 0xa1, 0x7e, 0xbd, 0x1a, 0xea } };
+
+inline bool EqualGuid(const GUID& a, const GUID& b) {
+    return memcmp(&a, &b, sizeof(GUID)) == 0;
+}
+
+static void LogPower(const wchar_t* category, const wchar_t* detail) {
+    if (!folder[0]) {
+        GetModuleFileNameW(nullptr, folder, MAX_PATH);
+        wchar_t* lastSlash = wcsrchr(folder, L'\\');
+        if (lastSlash) *lastSlash = L'\0';
+    }
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"%ls\\display-power.log", folder);
+    FILE* f = _wfopen(path, L"a, ccs=UTF-8");
+    if (!f) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    LASTINPUTINFO lii = { sizeof(lii), 0 };
+    DWORD idleMsCur = 0;
+    DWORD lastInputTick = 0;
+    if (GetLastInputInfo(&lii)) {
+        lastInputTick = lii.dwTime;
+        idleMsCur = (DWORD)(GetTickCount() - lii.dwTime);
+    }
+    HWND fg = GetForegroundWindow();
+    wchar_t fgTitle[64] = {};
+    DWORD fgPid = 0;
+    if (fg) {
+        GetWindowTextW(fg, fgTitle, 64);
+        GetWindowThreadProcessId(fg, &fgPid);
+    }
+    fwprintf(f, L"%04u-%02u-%02u %02u:%02u:%02u.%03u pid=%lu sess=%u phase=%u dimmed=%u idle=%lu ms (dwTime=%lu) fgPid=%lu \"%ls\" [%ls] %ls\n",
+             t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds,
+             GetCurrentProcessId(), displayOff.generation, (unsigned)displayOff.phase,
+             dimmed ? 1 : 0, (unsigned long)idleMsCur, (unsigned long)lastInputTick,
+             (unsigned long)fgPid, fgTitle,
+             category, detail);
+    fclose(f);
+}
+
 static void AbortDisplayOff(const wchar_t* message,HRESULT hr) {
-    displayOff.Cancel();KillTimer(window,kDisplayOffDelayTimer);
+    wchar_t msg[160];
+    swprintf(msg, 160, L"AbortDisplayOff: %ls (hr=0x%08lX)", message, (unsigned long)hr);
+    LogPower(L"DISP_OFF_ABORT", msg);
+    displayOff.Cancel();KillTimer(window,kDisplayOffDelayTimer);KillTimer(window,kDisplayOffReassertTimer);reassertTimerGen=0;
     if(!dimmed)InputEvents(false);
     ErrorStatus(message,hr);UpdateTray();ScheduleNext();
 }
@@ -493,14 +548,19 @@ static void ApplyDisplayOff() {
     if(displayOff.phase!=displaypower::settling||now<displayOff.due)return;
     LASTINPUTINFO input={sizeof(input),0};
     if(!GetLastInputInfo(&input)){
+        LogPower(L"DISP_OFF", L"ApplyDisplayOff: GetLastInputInfo failed");
         AbortDisplayOff(L"Display-off input check failed",HRESULT_FROM_WIN32(GetLastError()));return;
     }
     // Automatic off was posted from a timer decision; input may have arrived before this
     // message. A manual countdown deliberately allows settling input, an idle request does not.
     if(displayOff.CancelForInput((DWORD)(GetTickCount()-input.dwTime),idleMs,manualDim)){
+        wchar_t msg[128];
+        swprintf(msg, 128, L"ApplyDisplayOff cancelled: recent input (idle=%lu ms < idleMs=%lu ms)", (DWORD)(GetTickCount()-input.dwTime), idleMs);
+        LogPower(L"DISP_OFF", msg);
         Restore();graceUntil=GetTickCount64()+idleMs;ScheduleNext();return;
     }
     if(!SetKeepAwake(false)){
+        LogPower(L"DISP_OFF", L"ApplyDisplayOff: SetKeepAwake(false) failed");
         AbortDisplayOff(L"Display-off power request failed",E_FAIL);return;
     }
     if(!displayOff.Commit(now,input.dwTime))return;
@@ -512,12 +572,20 @@ static void ApplyDisplayOff() {
     const bool brightnessChanged=saved.count>0||ddcSaved.count>0;
     wcscpy(status,brightnessChanged?L"Displays off; input restores brightness":L"Displays off; input wakes them");
     UpdateTray();
+    wchar_t commitMsg[128];
+    swprintf(commitMsg, 128, L"DISPLAY OFF COMMITTED: fence=%lu. Calling DefWindowProc(SC_MONITORPOWER, 2) [OFF]", (unsigned long)input.dwTime);
+    LogPower(L"DISP_OFF", commitMsg);
     // Do this last: no tray refresh or brightness traffic after asking Windows to turn off.
     DefWindowProcW(window,WM_SYSCOMMAND,SC_MONITORPOWER,2);
+    LogPower(L"DISP_OFF", L"DefWindowProc(SC_MONITORPOWER, 2) returned");
 }
 static void OffDisplays(bool fromButton=false) {
+    wchar_t msg[128];
+    swprintf(msg, 128, L"OffDisplays called: fromButton=%d active=%d inputReg=%d", fromButton ? 1 : 0, displayOff.Active() ? 1 : 0, inputRegistered ? 1 : 0);
+    LogPower(L"DISP_OFF", msg);
     if(displayOff.Active())return;
     if(!inputRegistered&&!InputEvents(true)){
+        LogPower(L"DISP_OFF", L"OffDisplays: Input registration failed");
         ErrorStatus(L"Input notifications unavailable",HRESULT_FROM_WIN32(GetLastError()));
         UpdateTray();return;
     }
@@ -526,31 +594,44 @@ static void OffDisplays(bool fromButton=false) {
     KillTimer(window,kCheckTimer);KillTimer(window,kOffTimer);
     if(fromButton){
         if(!SetTimer(window,kDisplayOffDelayTimer,(UINT)displaypower::kManualSettleMs,nullptr)){
+            LogPower(L"DISP_OFF", L"OffDisplays: SetTimer kDisplayOffDelayTimer failed");
             AbortDisplayOff(L"Display-off timer unavailable",HRESULT_FROM_WIN32(GetLastError()));return;
         }
+        LogPower(L"DISP_OFF", L"Manual five-second settle timer armed");
         wcscpy(status,L"Displays off in 5 seconds");UpdateTray();
     }else if(!PostMessageW(window,kDisplayOffApply,displayOff.generation,0)){
+        LogPower(L"DISP_OFF", L"OffDisplays: PostMessage kDisplayOffApply failed");
         AbortDisplayOff(L"Display-off message unavailable",HRESULT_FROM_WIN32(GetLastError()));
     }
 }
 static void WakeDisplays(bool requestPowerOn=true) {
     if(!displayOff.Active())return;
     const bool wasOff=displayOff.OffRequested();
-    displayOff.Cancel();KillTimer(window,kDisplayOffDelayTimer);restorePending=false;
+    wchar_t msg[128];
+    swprintf(msg, 128, L"WakeDisplays: requestPowerOn=%d wasOff=%d gen=%u", requestPowerOn ? 1 : 0, wasOff ? 1 : 0, displayOff.generation);
+    LogPower(L"WAKE", msg);
+    displayOff.Cancel();KillTimer(window,kDisplayOffDelayTimer);KillTimer(window,kDisplayOffReassertTimer);reassertTimerGen=0;restorePending=false;
     if(requestPowerOn){
         if(enabled&&!locked)SetKeepAwake(true);
         else SetThreadExecutionState(ES_CONTINUOUS);
     }
     if(!dimmed){InputEvents(false);wcscpy(status,L"Enabled; waiting for idle");UpdateTray();}
     if(requestPowerOn&&wasOff){
+        LogPower(L"WAKE", L"ISSUING DefWindowProc(WM_SYSCOMMAND, SC_MONITORPOWER, -1) [IDLEDIMMER TURNING MONITOR ON]");
         DefWindowProcW(window,WM_SYSCOMMAND,SC_MONITORPOWER,-1);
+        LogPower(L"WAKE", L"DefWindowProc(SC_MONITORPOWER, -1) returned");
     }
 }
 static void StartOffInsteadOfDim() { OffDisplays(); }
 static bool Restore(bool requestPowerOn) {
+    wchar_t rMsg[160];
+    swprintf(rMsg, 160, L"Restore entry: requestPowerOn=%d dimmed=%d savedCount=%lu ddcCount=%lu offPhase=%u",
+             requestPowerOn ? 1 : 0, dimmed ? 1 : 0, (unsigned long)saved.count, (unsigned long)ddcSaved.count, (unsigned)displayOff.phase);
+    LogPower(L"RESTORE", rMsg);
     // Input/quit restore may wake displays. Lock and suspend cancel pending off work without
     // issuing a competing power-on command. Brightness captured before a dim is still restored.
     KillTimer(window,kOffTimer);
+    KillTimer(window,kDisplayOffReassertTimer);reassertTimerGen=0;
     WakeDisplays(requestPowerOn);
     const bool anySaved=saved.count>0||ddcSaved.count>0;
     // Nothing captured and nothing dark: the ordinary armed-and-awake case, nothing to do.
@@ -579,6 +660,9 @@ static bool Restore(bool requestPowerOn) {
     wcscpy(status,L"Enabled; waiting for idle");Log(anySaved?L"Previous brightness restored":L"Displays woken; brightness unchanged");UpdateTray();SaveStats();return true;
 }
 static bool Dim() {
+    wchar_t dimMsg[128];
+    swprintf(dimMsg, 128, L"Dim() entry: manualDim=%d testing=%d offMinutes=%lu", manualDim ? 1 : 0, testing ? 1 : 0, (unsigned long)offMinutes);
+    LogPower(L"DIM", dimMsg);
     // Two independent mechanisms, captured together so the restore is symmetric:
     //   WMI      - a laptop's internal panel (WmiSetBrightness)
     //   DDC/CI   - external monitors (dxva2 SetMonitorBrightness)
@@ -590,20 +674,25 @@ static bool Dim() {
     HRESULT dhr=CaptureDdc(ddcSaved);
     if(FAILED(hr)&&FAILED(dhr)){
         saved={};ddcSaved={};
+        LogPower(L"DIM", L"Capture failed on both WMI and DDC");
         ErrorStatus(L"Brightness unavailable",FAILED(hr)?hr:dhr);
         UpdateTray();return false;
     }
     if((saved.count&&!SaveBrightness())||(ddcSaved.count&&!SaveDdcBrightness())){
         saved={};ddcSaved={};
+        LogPower(L"DIM", L"SaveBrightness / SaveDdcBrightness failed");
         ErrorStatus(L"Cannot save brightness",HRESULT_FROM_WIN32(GetLastError()));return false;
     }
-    if(!InputEvents(true)){Restore();ErrorStatus(L"Input notifications unavailable",HRESULT_FROM_WIN32(GetLastError()));return false;}
+    if(!InputEvents(true)){LogPower(L"DIM", L"InputEvents registration failed");Restore();ErrorStatus(L"Input notifications unavailable",HRESULT_FROM_WIN32(GetLastError()));return false;}
     // Recheck idle state after the brightness queries to avoid dimming over fresh user input.
     LASTINPUTINFO input={sizeof(input),0};
-    if(!testing&&!manualDim&&(!GetLastInputInfo(&input)||(DWORD)(GetTickCount()-input.dwTime)<idleMs)){Restore();return false;}
+    if(!testing&&!manualDim&&(!GetLastInputInfo(&input)||(DWORD)(GetTickCount()-input.dwTime)<idleMs)){
+        LogPower(L"DIM", L"User input arrived during brightness query; aborting dim");
+        Restore();return false;
+    }
     hr=SetLevels(saved,false);
     dhr=SetDdcLevels(ddcSaved,false);
-    if(FAILED(hr)&&FAILED(dhr)){Restore();ErrorStatus(L"Dimming failed",FAILED(hr)?hr:dhr);UpdateTray();return false;}
+    if(FAILED(hr)&&FAILED(dhr)){LogPower(L"DIM", L"SetLevels failed");Restore();ErrorStatus(L"Dimming failed",FAILED(hr)?hr:dhr);UpdateTray();return false;}
     const ULONGLONG dimTick=GetTickCount64();
     sessionstats::NoteDim(dimTick);
     // The dimmed interval starts here. Check() refreshes this on every dimmed tick, but a dim
@@ -612,6 +701,9 @@ static bool Dim() {
     // the dim. Restore() closes the interval with now - lastStatsTick.
     lastStatsTick=dimTick;
     persistedLastDimWallMs=WallNowMs();
+    wchar_t okMsg[128];
+    swprintf(okMsg, 128, L"Screens dimmed to minimum: WMI panels=%lu, DDC panels=%lu", (unsigned long)saved.count, (unsigned long)ddcSaved.count);
+    LogPower(L"DIM", okMsg);
     dimmed=true;wcscpy(status,L"Dimmed; input restores brightness");Log(L"Dimmed to minimum brightness");UpdateTray();SaveStats();
     // Second stage: after the configured delay, stop emitting light entirely. Armed here rather
     // than in Check() so a dim started from the panel button or --test-brightness behaves the
@@ -708,6 +800,11 @@ static int MediaInUse() {
     if(!protectSound){audioError=S_OK;return 0;}
     int state=audio::AnyActive(&audioError,&audioActiveSessions,&audioTotalSessions);
     return state==1?2:state;
+}
+static int VoiceInUse() {
+    if(!protectVoice){voiceError=S_OK;return 0;}
+    voiceActiveSessions=0;voiceTotalSessions=0;
+    return audio::AnyCaptureActive(&voiceError,&voiceActiveSessions,&voiceTotalSessions);
 }
 static bool Fullscreen() {
     // The shell state is kept. All three values are documented full-screen or presentation
@@ -848,16 +945,27 @@ static void Check() {
         }
     }
     int playing=(protectMedia||protectSound)?MediaInUse():0;
+    int voice=protectVoice?VoiceInUse():0;
     bool full=protectFullscreen&&Fullscreen();
-    if(!manualDim&&(playing!=0||full)){
+    if(!manualDim&&(playing!=0||voice!=0||full)){
+        wchar_t chkWakeMsg[160];
+        swprintf(chkWakeMsg, 160, L"Check(): protection active -> calling Restore(): playing=%d voice=%d full=%d",
+                 playing, voice, full ? 1 : 0);
+        LogPower(L"CHECK_WAKE", chkWakeMsg);
         Restore();graceUntil=GetTickCount64()+idleMs;
         // 2 is the audio fallback, kept distinct in the status so the reason is visible without a
         // log dive: a browser with media keys off publishes no SMTC session at all.
-        wcscpy(status,playing==1?L"Paused for media playback":playing==2?L"Paused for audio playback":playing<0?L"Media detection unavailable; dimming paused":L"Paused for full-screen app");UpdateTray();ScheduleNext();return;
+        wcscpy(status,playing==1?L"Paused for media playback":playing==2?L"Paused for audio playback":voice==1?L"Paused for voice input":voice<0?L"Voice detection unavailable; dimming paused":playing<0?L"Media detection unavailable; dimming paused":L"Paused for full-screen app");UpdateTray();ScheduleNext();return;
     }
     LASTINPUTINFO input={sizeof(input),0};if(!GetLastInputInfo(&input)){ScheduleNext();return;}
     DWORD idle=GetTickCount()-input.dwTime;
-    if(dimmed&&!manualDim&&idle<idleMs){Restore();graceUntil=GetTickCount64()+idleMs;}
+    if(dimmed&&!manualDim&&idle<idleMs){
+        wchar_t idleWakeMsg[160];
+        swprintf(idleWakeMsg, 160, L"Check(): user activity detected (idle=%lu ms < idleMs=%lu ms, dwTime=%lu) -> calling Restore()",
+                 (unsigned long)idle, (unsigned long)idleMs, (unsigned long)input.dwTime);
+        LogPower(L"CHECK_WAKE", idleWakeMsg);
+        Restore();graceUntil=GetTickCount64()+idleMs;
+    }
     else if(!dimmed&&ShouldDim(enabled,locked,idle,GetTickCount64(),graceUntil,idleMs,false,false)){
         // The threshold is reached. Which stage runs first is the user's choice: dim (default), or
         // go straight to standby with the brightness untouched.
@@ -897,6 +1005,7 @@ struct Settings {
     bool enabled;
     bool protectMedia;
     bool protectSound;
+    bool protectVoice;
     bool protectFullscreen;
     DWORD idleMinutes;
     int iconDesign;
@@ -919,7 +1028,7 @@ struct Settings {
 // The defaults the five startup reads used to hand to the profile API.
 static Settings DefaultSettings() {
     Settings s;
-    s.enabled=true;s.protectMedia=true;s.protectSound=true;s.protectFullscreen=true;s.idleMinutes=2;s.iconDesign=4;s.offMinutes=0;s.offInsteadOfDim=false;s.acrylic=true;s.acrylicLive=false;
+    s.enabled=true;s.protectMedia=true;s.protectSound=true;s.protectVoice=true;s.protectFullscreen=true;s.idleMinutes=2;s.iconDesign=4;s.offMinutes=0;s.offInsteadOfDim=false;s.acrylic=true;s.acrylicLive=false;
     return s;
 }
 // ASCII case-insensitive compare of len characters against a NUL-terminated name. Hand-rolled
@@ -989,6 +1098,7 @@ static Settings ParseSettings(const char* text) {
         if(NameEq(start+first,keyLen,"Enabled")){if(ParseDecimal(start+valueFirst,valueLen,value))out.enabled=value!=0;}
         else if(NameEq(start+first,keyLen,"ProtectMedia")){if(ParseDecimal(start+valueFirst,valueLen,value))out.protectMedia=value!=0;}
         else if(NameEq(start+first,keyLen,"ProtectSound")){if(ParseDecimal(start+valueFirst,valueLen,value))out.protectSound=value!=0;}
+        else if(NameEq(start+first,keyLen,"ProtectVoice")){if(ParseDecimal(start+valueFirst,valueLen,value))out.protectVoice=value!=0;}
         else if(NameEq(start+first,keyLen,"ProtectFullscreen")){if(ParseDecimal(start+valueFirst,valueLen,value))out.protectFullscreen=value!=0;}
         else if(NameEq(start+first,keyLen,"IdleMinutes")){if(ParseDecimal(start+valueFirst,valueLen,value))out.idleMinutes=ClampIdleMinutes(value);}
         else if(NameEq(start+first,keyLen,"Icon")){if(ParseDecimal(start+valueFirst,valueLen,value))out.iconDesign=ClampIconDesign(value);}
@@ -1019,11 +1129,11 @@ static int AppendDecimal(char* out,int cap,int n,long value) {
 // line endings, keys in a fixed order. Returns the byte count written (excluding the NUL), or
 // 0 when the buffer is too small.
 static int FormatSettings(const Settings& st,char* out,int cap) {
-    static const char* keys[10]={"Enabled","ProtectMedia","ProtectSound","ProtectFullscreen","IdleMinutes","Icon","OffMinutes","OffInsteadOfDim","Acrylic","AcrylicLive"};
-    const long values[10]={(long)(st.enabled?1:0),(long)(st.protectMedia?1:0),(long)(st.protectSound?1:0),(long)(st.protectFullscreen?1:0),(long)st.idleMinutes,(long)st.iconDesign,(long)st.offMinutes,(long)(st.offInsteadOfDim?1:0),(long)(st.acrylic?1:0),(long)(st.acrylicLive?1:0)};
+    static const char* keys[11]={"Enabled","ProtectMedia","ProtectSound","ProtectVoice","ProtectFullscreen","IdleMinutes","Icon","OffMinutes","OffInsteadOfDim","Acrylic","AcrylicLive"};
+    const long values[11]={(long)(st.enabled?1:0),(long)(st.protectMedia?1:0),(long)(st.protectSound?1:0),(long)(st.protectVoice?1:0),(long)(st.protectFullscreen?1:0),(long)st.idleMinutes,(long)st.iconDesign,(long)st.offMinutes,(long)(st.offInsteadOfDim?1:0),(long)(st.acrylic?1:0),(long)(st.acrylicLive?1:0)};
     if(!out||cap<2)return 0;
     int n=AppendText(out,cap,0,"[Settings]\r\n");
-    for(int i=0;i<10;i++){
+    for(int i=0;i<11;i++){
         n=AppendText(out,cap,n,keys[i]);
         if(n>=0)n=AppendText(out,cap,n,"=");
         if(n>=0)n=AppendDecimal(out,cap,n,values[i]);
@@ -1084,7 +1194,7 @@ static bool WriteSettingsFile(const Settings& st) {
 // so no caller can write a file the startup read would interpret differently.
 static Settings CurrentSettings() {
     Settings st;
-    st.enabled=enabled;st.protectMedia=protectMedia;st.protectSound=protectSound;st.protectFullscreen=protectFullscreen;
+    st.enabled=enabled;st.protectMedia=protectMedia;st.protectSound=protectSound;st.protectVoice=protectVoice;st.protectFullscreen=protectFullscreen;
     st.idleMinutes=ClampIdleMinutes((long)(idleMs/60000));
     st.iconDesign=ClampIconDesign(iconDesign);
     // Every field must be assigned: an unset member here is an indeterminate stack value, and the
@@ -1239,55 +1349,124 @@ static unsigned int AccentEntry(int index) {
 // Which rung produced the accent, for --diagnose. Reporting the source alongside the value is
 // what makes a colour mismatch diagnosable instead of arguable.
 static const wchar_t* g_accentSource=L"fallback";
-static unsigned int SystemAccent() {
-    // Entry 1 is the resting tile fill. Entry 0 is the lightest shade - the highlight - and is
-    // only a fallback for a palette too short to hold a second entry; --diagnose names whichever
-    // answered, so a short-palette machine cannot silently paint the highlight as the fill.
-    unsigned int rgb=AccentEntry(1);
-    if(rgb){g_accentSource=L"AccentPalette[1]";return rgb;}
-    rgb=AccentEntry(0);
-    if(rgb){g_accentSource=L"AccentPalette[0] (short palette)";return rgb;}
-    // The design document's own documented fallbacks, which until this was fixed were compiled and
-    // referenced nowhere. A panel with no accent is worse than one with the wrong accent: the first
-    // renders black-on-black and is unreadable.
-    const Color fallback=TaskbarIsLight()?theme::accentLight():theme::accentDark();
-    g_accentSource=L"theme fallback";
-    return ((unsigned int)fallback.r<<16)|((unsigned int)fallback.g<<8)|fallback.b;
+static unsigned int SystemAccent(bool dark=!TaskbarIsLight()) {
+    if(!dark){
+        // In Light Mode, Windows 11 uses AccentPalette[4] (AccentDark1) as the resting tile fill
+        // so active tiles have high contrast against the light acrylic background (MEASURED 2026-11-04).
+        unsigned int rgb=AccentEntry(4);
+        if(rgb){g_accentSource=L"AccentPalette[4]";return rgb;}
+        rgb=AccentEntry(3);
+        if(rgb){g_accentSource=L"AccentPalette[3] (short palette)";return rgb;}
+        rgb=AccentEntry(1);
+        if(rgb){g_accentSource=L"AccentPalette[1] (short palette)";return rgb;}
+        const Color fallback=theme::accentLight();
+        g_accentSource=L"theme fallback";
+        return ((unsigned int)fallback.r<<16)|((unsigned int)fallback.g<<8)|fallback.b;
+    }else{
+        // In Dark Mode, entry 1 (AccentLight2) is the resting tile fill. Entry 0 is the lightest shade - the highlight - and is
+        // only a fallback for a palette too short to hold a second entry; --diagnose names whichever
+        // answered, so a short-palette machine cannot silently paint the highlight as the fill.
+        unsigned int rgb=AccentEntry(1);
+        if(rgb){g_accentSource=L"AccentPalette[1]";return rgb;}
+        rgb=AccentEntry(0);
+        if(rgb){g_accentSource=L"AccentPalette[0] (short palette)";return rgb;}
+        const Color fallback=theme::accentDark();
+        g_accentSource=L"theme fallback";
+        return ((unsigned int)fallback.r<<16)|((unsigned int)fallback.g<<8)|fallback.b;
+    }
 }
-// The highlight swatch: entry 0, the colour Windows paints on a hovered tile. MEASURED 2026-10-24
-// on this machine: an ON tile rests at #D4BB8B (entry 1) and highlights to #ECDCAA (entry 0). 0
-// means unavailable, and PaintPanel then derives a per-channel lift so a hovered tile still
-// responds rather than looking dead.
-static unsigned int SystemAccentHover() {
-    return AccentEntry(0);
+// The highlight swatch: in Dark Mode, entry 0 is the lighter shade (+24,+33,+31); in Light Mode,
+// entry 5 is the darker shade (-24,-32,-33). 0 means unavailable, and PaintPanel then derives
+// a directional lift/drop so a hovered tile still responds rather than looking dead.
+static unsigned int SystemAccentHover(bool dark=!TaskbarIsLight()) {
+    if(!dark){
+        unsigned int rgb=AccentEntry(5);
+        if(rgb)return rgb;
+        rgb=AccentEntry(4);
+        if(rgb)return rgb;
+        return 0;
+    }else{
+        unsigned int rgb=AccentEntry(0);
+        if(rgb)return rgb;
+        return 0;
+    }
+}
+// Live effective DPI for a specific monitor, resolved dynamically from shcore.dll so the binary
+// adds no new hard runtime dependency. Unlike GetDpiForWindow(window) - which stayed pinned to the
+// hidden primary-monitor host window - GetDpiForMonitor(MDT_EFFECTIVE_DPI) tracks mixed-DPI
+// monitors and live Display Settings scale changes directly.
+static int MonitorDpi(HMONITOR monitor,HWND fallbackWindow=nullptr) {
+    typedef HRESULT(WINAPI* GetDpiForMonitorFn)(HMONITOR,int,UINT*,UINT*);
+    typedef UINT(WINAPI* GetDpiForWindowFn)(HWND);
+    typedef UINT(WINAPI* GetDpiForSystemFn)();
+    static GetDpiForMonitorFn dpiForMonitor=nullptr;
+    static GetDpiForWindowFn dpiForWindow=nullptr;
+    static GetDpiForSystemFn dpiForSystem=nullptr;
+    static bool resolved=false;
+    if(!resolved){
+        HMODULE shcore=LoadLibraryExW(L"shcore.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if(shcore)dpiForMonitor=(GetDpiForMonitorFn)GetProcAddress(shcore,"GetDpiForMonitor");
+        HMODULE user=GetModuleHandleW(L"user32.dll");
+        if(user){
+            dpiForWindow=(GetDpiForWindowFn)GetProcAddress(user,"GetDpiForWindow");
+            dpiForSystem=(GetDpiForSystemFn)GetProcAddress(user,"GetDpiForSystem");
+        }
+        resolved=true;
+    }
+    if(monitor&&dpiForMonitor){
+        UINT dx=0,dy=0;
+        if(SUCCEEDED(dpiForMonitor(monitor,0,&dx,&dy))&&dx>0)return (int)dx;
+    }
+    if(fallbackWindow&&dpiForWindow){
+        UINT d=dpiForWindow(fallbackWindow);
+        if(d>0)return (int)d;
+    }
+    if(dpiForSystem){
+        UINT d=dpiForSystem();
+        if(d>0)return (int)d;
+    }
+    HDC dc=GetDC(nullptr);
+    int d=dc?GetDeviceCaps(dc,LOGPIXELSX):96;
+    if(dc)ReleaseDC(nullptr,dc);
+    return d>0?d:96;
+}
+// Pure: small-icon pixel width for a DPI. Uses GetSystemMetricsForDpi(SM_CXSMICON, dpi) when
+// available; falls back to MulDiv(16, dpi, 96) (16 logical px, never the metric index SM_CXSMICON).
+static int TrayIconPxForDpi(int dpi,int metricsPx) {
+    const int safeDpi=dpi>0?dpi:96;
+    const int px=metricsPx>0?metricsPx:MulDiv(16,safeDpi,96);
+    return px<16?16:px;
+}
+// Pure: whether a WM_DPICHANGED/WM_DISPLAYCHANGE should hide the flyout. Moving panelWindow
+// across monitors inside ShowPanel() synchronously fires WM_DPICHANGED while panelOpening is true;
+// ignoring it there prevents cross-monitor opens from immediately hiding themselves.
+static bool ShouldDismissPanelOnDpiChange(bool opening,bool visible) {
+    return !opening&&visible;
 }
 // The notification area draws each glyph into a 16 logical px box, which is SM_CXSMICON - the
 // metric Microsoft documents for small icons and the one LIM_SMALL maps to. Supplying a larger
 // HICON is not ignored, just resampled: handing the shell 48 px at 200% scaling produced a glyph
 // identical to the 32 px frame scaled by 32/48, so the extra pixels only cost sharpness.
-// Ask for exactly SM_CXSMICON, from the monitor that actually hosts the taskbar so a second
-// display at a different scale still resolves correctly.
-typedef UINT(WINAPI* GetDpiForWindowFn)(HWND);
-typedef int(WINAPI* GetSystemMetricsForDpiFn)(int,UINT);
+// Query the monitor hosting Shell_TrayWnd (not GetShellWindow(), which is Progman and returned 0
+// on this machine, falling back to static sign-in System DPI).
+static int TaskbarDpi() {
+    HWND taskbar=FindWindowW(L"Shell_TrayWnd",nullptr);
+    HMONITOR mon=taskbar?MonitorFromWindow(taskbar,MONITOR_DEFAULTTOPRIMARY)
+                        :MonitorFromPoint(POINT{0,0},MONITOR_DEFAULTTOPRIMARY);
+    return MonitorDpi(mon,window);
+}
 static int TrayIconSize() {
-    static GetDpiForWindowFn dpiForWindow=nullptr;
+    typedef int(WINAPI* GetSystemMetricsForDpiFn)(int,UINT);
     static GetSystemMetricsForDpiFn metricsForDpi=nullptr;
     static bool resolved=false;
     if(!resolved){
         HMODULE user=GetModuleHandleW(L"user32.dll");
-        if(user){
-            dpiForWindow=(GetDpiForWindowFn)GetProcAddress(user,"GetDpiForWindow");
-            metricsForDpi=(GetSystemMetricsForDpiFn)GetProcAddress(user,"GetSystemMetricsForDpi");
-        }
+        if(user)metricsForDpi=(GetSystemMetricsForDpiFn)GetProcAddress(user,"GetSystemMetricsForDpi");
         resolved=true;
     }
-    int dpi=0;
-    HWND shell=GetShellWindow(); // The taskbar itself; may live on a secondary monitor.
-    if(shell&&dpiForWindow)dpi=(int)dpiForWindow(shell);
-    if(dpi<=0){HDC dc=GetDC(nullptr);if(dc){dpi=GetDeviceCaps(dc,LOGPIXELSX);ReleaseDC(nullptr,dc);}}
-    if(dpi<=0)dpi=96;
-    int px=metricsForDpi?metricsForDpi(SM_CXSMICON,(UINT)dpi):MulDiv(SM_CXSMICON,dpi,96);
-    return px<16?16:px;
+    const int dpi=TaskbarDpi();
+    const int metricsPx=metricsForDpi?metricsForDpi(SM_CXSMICON,(UINT)dpi):0;
+    return TrayIconPxForDpi(dpi,metricsPx);
 }
 static HICON LoadStateIcon(int design,bool light,int px,const wchar_t* state) {
     wchar_t path[MAX_PATH+64];
@@ -1331,6 +1510,7 @@ static void CurrentPanelState(PanelState& s) {
     s.dimmed=dimmed;
     s.mediaGuard=protectMedia;
     s.soundGuard=protectSound;
+    s.voiceGuard=protectVoice;
     s.fullscreenGuard=protectFullscreen;
     s.offMode=offInsteadOfDim;
     s.autostart=Autostart();
@@ -1338,8 +1518,8 @@ static void CurrentPanelState(PanelState& s) {
     LASTINPUTINFO input={sizeof(input),0};
     s.idleSec=GetLastInputInfo(&input)?(int)((GetTickCount()-input.dwTime)/1000):0;
     s.design=iconDesign;
-    s.accent=SystemAccent();
-    s.accentHover=SystemAccentHover();
+    s.accent=SystemAccent(s.dark);
+    s.accentHover=SystemAccentHover(s.dark);
     // Interaction state. Without these two lines the painter sees hitNone on every frame, so the
     // hover highlight and the press step are computed and never drawn.
     s.hover=panelHover;
@@ -1371,34 +1551,23 @@ static void CurrentPanelState(PanelState& s) {
     // Six tiles: the four protections, the displays-off policy and the login toggle. The layout
     // already reflows to two rows from five buttons upward, so this is the 3+3 arrangement the
     // geometry tests have always covered.
-    s.buttonCount=6;
+    s.buttonCount=7;
 }
 static int panelDpi(HWND h) {
-    // Derived from the CLIENT WIDTH first, because the window is sized from the same relationship
-    // (AnchorPanel uses this dpi to compute r.w = MulDiv(kPanelWidth, dpi, 96)). Asking the OS
-    // instead made the painter lay out at a lower DPI than the window it had been given - the
-    // content occupied the top two thirds of the panel with dead space below, which only became
-    // visible once ordinary screenshots of the panel were possible again.
+    // Prefer the exact DPI ShowPanel() sized the window with when client width matches, so
+    // custom scales never lose precision in reverse MulDiv. Fall back to client width derivation
+    // and then MonitorDpi for the window's monitor.
     if(h){
         RECT rc;
         if(GetClientRect(h,&rc)&&rc.right>0){
+            if(panelEntranceDpi>=96&&rc.right==MulDiv(kPanelWidth,panelEntranceDpi,96))
+                return panelEntranceDpi;
             const int derived=MulDiv(rc.right,96,kPanelWidth);
             if(derived>=96)return derived;
         }
+        return MonitorDpi(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),h);
     }
-    typedef UINT(WINAPI* DpiFn)(HWND);
-    static DpiFn fn=nullptr;
-    static bool resolved=false;
-    if(!resolved){
-        HMODULE user=GetModuleHandleW(L"user32.dll");
-        if(user)fn=(DpiFn)GetProcAddress(user,"GetDpiForWindow");
-        resolved=true;
-    }
-    if(fn&&h){UINT d=fn(h);if(d)return (int)d;}
-    HDC dc=GetDC(nullptr);
-    int d=dc?GetDeviceCaps(dc,LOGPIXELSY):96;
-    if(dc)ReleaseDC(nullptr,dc);
-    return d>0?d:96;
+    return MonitorDpi(MonitorFromPoint(POINT{0,0},MONITOR_DEFAULTTOPRIMARY),window);
 }
 
 // Applies a threshold from the slider. Guarded so a drag can never produce an illegal value:
@@ -1467,6 +1636,7 @@ static void ActivatePanelTarget(int hit) {
     case hitTileDimming:  enabled=!enabled;ApplyEnabled();break;
     case hitTileMedia:    protectMedia=!protectMedia;SaveSettings();Check();break;
     case hitTileSound:    protectSound=!protectSound;SaveSettings();Check();break;
+    case hitTileVoice:    protectVoice=!protectVoice;SaveSettings();Check();break;
     case hitTileOffMode:  offInsteadOfDim=!offInsteadOfDim;SaveSettings();Check();break;
     case hitTileFullscreen: protectFullscreen=!protectFullscreen;SaveSettings();Check();break;
     case hitTileAutostart: ToggleAutostart();break;
@@ -1784,7 +1954,7 @@ static LRESULT CALLBACK PanelProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
             int dpi=panelDpi(panelWindow);
             if(dpi<=96&&panelEntranceDpi>96)dpi=panelEntranceDpi;
             PanelState probeState;CurrentPanelState(probeState);
-            const int bc=probeState.buttonCount>0?probeState.buttonCount:6;
+            const int bc=probeState.buttonCount>0?probeState.buttonCount:7;
             const int w=MulDiv(kPanelWidth,dpi,96);
             const int h=MulDiv(PanelHeight(bc),dpi,96);
             RECT where;GetWindowRect(panelWindow,&where);
@@ -1940,6 +2110,13 @@ static LRESULT CALLBACK PanelProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         // made it worse - the shell reclaimed foreground a second later and the panel hid
         // itself. kPanelDismiss, fed by the WH_MOUSE_LL hook, is the real click-away path.
         break;
+    case WM_DPICHANGED:
+        // Moving panelWindow across monitors inside ShowPanel() synchronously fires WM_DPICHANGED
+        // while panelOpening is true; ignore that notification. When the panel is already open and
+        // Display Settings scale changes underneath it, hide immediately (like Win11 Quick Settings)
+        // so reopening lays out fresh at the new monitor DPI and restarts NativeBackdrop cleanly.
+        if(ShouldDismissPanelOnDpiChange(panelOpening,IsWindowVisible(h)!=FALSE))HidePanel();
+        return 0;
     case kPanelDismiss:
         DismissPanel();
         return 0;
@@ -1988,10 +2165,7 @@ static void ShowPanel() {
             Rect::FromLTRB(taskbar.rc.left,taskbar.rc.top,taskbar.rc.right,taskbar.rc.bottom),taskbar.uEdge);
         work=RECT{usable.x,usable.y,usable.x+usable.w,usable.y+usable.h};
     }
-    int dpi=96;
-    typedef UINT(WINAPI* DpiFn)(HWND);
-    DpiFn dpiFor=(DpiFn)GetProcAddress(GetModuleHandleW(L"user32.dll"),"GetDpiForWindow");
-    if(dpiFor)dpi=(int)dpiFor(window);
+    int dpi=MonitorDpi(monitor,window);
     PanelState s;CurrentPanelState(s);
     int bc=s.buttonCount>0?s.buttonCount:4;
     Rect r=AnchorPanel(dpi,work.left,work.top,
@@ -2134,12 +2308,19 @@ static void LoadIcons() {
         }
     }
     taskbarLight=light;
+    trayIconPx=px;
+}
+static void RefreshIconsIfNeeded() {
+    if(TaskbarIsLight()!=taskbarLight||TrayIconSize()!=trayIconPx){
+        LoadIcons();
+        UpdateTray();
+    }
 }
 // Icon-only menu preview: the theme-matching icon variant composited over the menu color (straight
 // alpha, measured with a probe). The active design gets a box outline. DrawIconEx misrenders alpha
 // icons on this path, so preview pixels come from GetDIBits directly.
 static HBITMAP IconPreview(int design,bool picked) {
-    const int iconPx=TrayIconSize(),box=iconPx+8,off=4;
+    const int iconPx=TrayIconSize(),off=MulDiv(4,iconPx,16),box=iconPx+off*2;
     HDC screen=GetDC(nullptr);if(!screen)return nullptr;
     BITMAPV5HEADER header={};header.bV5Size=sizeof(header);header.bV5Width=box;header.bV5Height=-box;header.bV5Planes=1;header.bV5BitCount=32;header.bV5Compression=BI_BITFIELDS;
     header.bV5RedMask=0x00ff0000;header.bV5GreenMask=0x0000ff00;header.bV5BlueMask=0x000000ff;header.bV5AlphaMask=0xff000000;
@@ -2186,7 +2367,8 @@ static HBITMAP IconPreview(int design,bool picked) {
     if(picked){
         COLORREF mark=RGB((SystemAccent()>>16)&0xFF,(SystemAccent()>>8)&0xFF,SystemAccent()&0xFF);
         DWORD b=0xff000000|(GetRValue(mark)<<16)|(GetGValue(mark)<<8)|GetBValue(mark);
-        for(int i=0;i<2;i++)for(int j=0;j<box;j++){p[i*box+j]=b;p[(box-1-i)*box+j]=b;p[j*box+i]=b;p[j*box+box-1-i]=b;}
+        const int bw=iconPx>=24?2:1;
+        for(int i=0;i<bw;i++)for(int j=0;j<box;j++){p[i*box+j]=b;p[(box-1-i)*box+j]=b;p[j*box+i]=b;p[j*box+box-1-i]=b;}
     }
     ReleaseDC(nullptr,screen);
     return dib;
@@ -2207,7 +2389,7 @@ static void Shutdown() {
     WTSUnRegisterSessionNotification(window);Shell_NotifyIconW(NIM_DELETE,&tray);DestroyWindow(window);
 }
 static LRESULT CALLBACK WndProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
-    if(message==taskbarCreated){HidePanel();AddTray();return 0;}
+    if(message==taskbarCreated){HidePanel();RefreshIconsIfNeeded();AddTray();return 0;}
     switch(message){
         case kTray: {
             // ONE UI. Every gesture opens the same Quick Settings panel: left-click,
@@ -2256,6 +2438,24 @@ static LRESULT CALLBACK WndProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         }
     case WM_TIMER:
         if(wp==kDisplayOffDelayTimer){ApplyDisplayOff();return 0;}
+        if(wp==kDisplayOffReassertTimer){
+            KillTimer(window,kDisplayOffReassertTimer);
+            if(!restorePending && displayOff.OffRequested() && reassertTimerGen == displayOff.generation){
+                uint64_t nowTick = GetTickCount64();
+                if(displayOff.ShouldReassertOff(1, nowTick)){
+                    displayOff.NoteReassert(nowTick);
+                    wchar_t rMsg[160];
+                    swprintf(rMsg, 160, L"Topology settle timer expired; re-affirming DefWindowProc(SC_MONITORPOWER, 2) [reassert=%u/%u]",
+                             displayOff.reassertCount, displaypower::kMaxReasserts);
+                    LogPower(L"SPURIOUS_WAKE", rMsg);
+                    DefWindowProcW(window,WM_SYSCOMMAND,SC_MONITORPOWER,2);
+                } else if (displayOff.reassertCount >= displaypower::kMaxReasserts) {
+                    LogPower(L"SPURIOUS_WAKE", L"Reassert budget exhausted; exiting display-off session to restore desktop.");
+                    Restore(false);
+                }
+            }
+            return 0;
+        }
         if(wp==kCheckTimer)Check();
         if(wp==kOffTimer){
             // One-shot: the second stage of a dim. The timer is re-armed by the next Dim(), and
@@ -2300,30 +2500,81 @@ static LRESULT CALLBACK WndProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
     case WM_INPUT: {
         bool meaningful=false;
         HRAWINPUT hRaw=(HRAWINPUT)lp;UINT size=0;
+        RAWINPUTHEADER rawHdr={};
+        alignas(RAWINPUT) BYTE rawBuf[512]={};
+        const RAWINPUT* raw=nullptr;
         if(GetRawInputData(hRaw,RID_INPUT,nullptr,&size,sizeof(RAWINPUTHEADER))==0&&
            size>=sizeof(RAWINPUTHEADER)&&size<=512){
-            alignas(RAWINPUT) BYTE rawBuf[512];
             if(GetRawInputData(hRaw,RID_INPUT,rawBuf,&size,sizeof(RAWINPUTHEADER))==size){
-                const RAWINPUT* raw=(const RAWINPUT*)rawBuf;
-                if(raw->header.dwType==RIM_TYPEMOUSE&&size>=sizeof(RAWINPUTHEADER)+sizeof(RAWMOUSE))
+                raw=(const RAWINPUT*)rawBuf;
+                rawHdr=raw->header;
+                if(raw->header.dwType==RIM_TYPEMOUSE&&size>=sizeof(RAWINPUTHEADER)+sizeof(RAWMOUSE)){
                     meaningful=displaypower::HasMouseAction(raw->data.mouse.lLastX,raw->data.mouse.lLastY,raw->data.mouse.usButtonFlags);
-                else if(raw->header.dwType==RIM_TYPEKEYBOARD&&size>=sizeof(RAWINPUTHEADER)+sizeof(RAWKEYBOARD))meaningful=true;
-                else if(raw->header.dwType==RIM_TYPEHID&&size>sizeof(RAWINPUTHEADER))meaningful=true;
+                }
+                else if(raw->header.dwType==RIM_TYPEKEYBOARD&&size>=sizeof(RAWINPUTHEADER)+sizeof(RAWKEYBOARD)){
+                    meaningful=(raw->data.keyboard.VKey!=0);
+                }
+                else if(raw->header.dwType==RIM_TYPEHID&&size>sizeof(RAWINPUTHEADER)){
+                    meaningful=true;
+                }
             }
         }
         if(size>512){
-            // Touch/digitizer reports can be large. The header is sufficient to classify
-            // them; do not allocate an unbounded payload or silently lose touch wake.
             RAWINPUTHEADER header={};UINT headerSize=sizeof(header);
             if(GetRawInputData(hRaw,RID_HEADER,&header,&headerSize,sizeof(header))==sizeof(header)&&
-               header.dwType==RIM_TYPEHID)meaningful=true;
+               header.dwType==RIM_TYPEHID){
+                rawHdr=header;
+                meaningful=true;
+            }
         }
-        const DWORD eventTick=(DWORD)GetMessageTime();
-        if(displayOff.Active()&&!displayOff.AllowsWake(eventTick,meaningful)){
+        const bool isPhysical=displaypower::IsPhysicalInput(rawHdr.hDevice!=nullptr);
+        if(!isPhysical){
+            if(displayOff.Active()||dimmed){
+                if(raw&&raw->header.dwType==RIM_TYPEKEYBOARD){
+                    wchar_t synthMsg[256]={};
+                    swprintf(synthMsg,256,L"Ignored synthetic keyboard input (hDevice == NULL): vkey=0x%02X makeCode=0x%02X flags=0x%04X msg=0x%04X",
+                             raw->data.keyboard.VKey,raw->data.keyboard.MakeCode,raw->data.keyboard.Flags,raw->data.keyboard.Message);
+                    LogPower(L"WAKE_SYNTHETIC_REJECTED",synthMsg);
+                } else if(raw&&raw->header.dwType==RIM_TYPEMOUSE){
+                    wchar_t synthMsg[256]={};
+                    swprintf(synthMsg,256,L"Ignored synthetic mouse input (hDevice == NULL): dx=%ld dy=%ld flags=0x%04X btn=0x%04X",
+                             raw->data.mouse.lLastX,raw->data.mouse.lLastY,raw->data.mouse.usFlags,raw->data.mouse.usButtonFlags);
+                    LogPower(L"WAKE_SYNTHETIC_REJECTED",synthMsg);
+                }
+            }
             break;
         }
+        const DWORD eventTick=(DWORD)GetMessageTime();
+        if(displayOff.Active()&&!displayOff.AllowsWake(eventTick,meaningful,isPhysical))break;
         if(meaningful&&!testing&&!restorePending&&(displayOff.Active()||dimmed)&&
            GetTickCount64()>=manualDimIgnoreUntil){
+            KillTimer(window,kDisplayOffReassertTimer);
+            reassertTimerGen=0;
+            wchar_t devName[256]={};
+            wchar_t inputDetail[512]={};
+            UINT nameSize=sizeof(devName)/sizeof(devName[0]);
+            if(rawHdr.hDevice)GetRawInputDeviceInfoW(rawHdr.hDevice,RIDI_DEVICENAME,devName,&nameSize);
+            if(raw&&raw->header.dwType==RIM_TYPEMOUSE){
+                short wheelDelta=0;
+                if(raw->data.mouse.usButtonFlags&RI_MOUSE_WHEEL)wheelDelta=(short)raw->data.mouse.usButtonData;
+                swprintf(inputDetail,512,L"MOUSE dx=%ld dy=%ld flags=0x%04X btn=0x%04X wheel=%d dev=%ls",
+                         raw->data.mouse.lLastX,raw->data.mouse.lLastY,
+                         raw->data.mouse.usFlags,raw->data.mouse.usButtonFlags,
+                         wheelDelta,devName[0]?devName:L"<unknown>");
+            }
+            else if(raw&&raw->header.dwType==RIM_TYPEKEYBOARD){
+                swprintf(inputDetail,512,L"KEYBOARD vkey=0x%02X makeCode=0x%02X flags=0x%04X msg=0x%04X dev=%ls",
+                         raw->data.keyboard.VKey,raw->data.keyboard.MakeCode,
+                         raw->data.keyboard.Flags,raw->data.keyboard.Message,
+                         devName[0]?devName:L"<unknown>");
+            }
+            else {
+                swprintf(inputDetail,512,L"HID size=%u dev=%ls",size,devName[0]?devName:L"<unknown>");
+            }
+            wchar_t msg[600];
+            swprintf(msg,600,L"ACCEPTED FOR WAKE (eventTick=%lu fence=%lu): %ls",
+                     (unsigned long)eventTick,(unsigned long)displayOff.inputFence,inputDetail);
+            LogPower(L"WAKE_INPUT_ACCEPTED",msg);
             // Tag the deferred work. A stale input message must not wake a later off session.
             if(PostMessageW(hwnd,kRestore,displayOff.generation,eventTick)){
                 restorePending=true;
@@ -2332,8 +2583,15 @@ static LRESULT CALLBACK WndProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         break; // DefWindowProc performs required raw-input cleanup.
     }
     case kRestore:
-        if((UINT)wp!=displayOff.generation)return 0;
-        restorePending=false;manualDimIgnoreUntil=0ULL;
+        restorePending=false;
+        if((UINT)wp!=displayOff.generation){
+            wchar_t rMsg[128];
+            swprintf(rMsg,128,L"kRestore ignored: generation mismatch (wp=%u != gen=%u)",(UINT)wp,displayOff.generation);
+            LogPower(L"WAKE_REJECTED",rMsg);
+            return 0;
+        }
+        LogPower(L"WAKE_DISPATCH",L"kRestore processed from message queue -> calling Restore()");
+        manualDimIgnoreUntil=0ULL;
         Restore();graceUntil=GetTickCount64()+idleMs;ScheduleNext();return 0;
     case kEnable: enabled=true;ApplyEnabled();return 0;
     case kReport: WriteRuntimeReport();return 0;
@@ -2346,37 +2604,119 @@ static LRESULT CALLBACK WndProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         if(LOWORD(wp)==kDimTest)StartDimTest();
         return 0;
     case WM_WTSSESSION_CHANGE:
-        if(wp==WTS_SESSION_LOCK){locked=true;Restore(false);SetThreadExecutionState(ES_CONTINUOUS);ScheduleNext();}
-        if(wp==WTS_SESSION_UNLOCK){locked=false;graceUntil=GetTickCount64()+idleMs;if(enabled)SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED|ES_DISPLAY_REQUIRED);ScheduleNext();}
+        if(wp==WTS_SESSION_LOCK){
+            LogPower(L"SESSION",L"WTS_SESSION_LOCK (workstation locked)");
+            locked=true;Restore(false);SetThreadExecutionState(ES_CONTINUOUS);ScheduleNext();
+        }
+        if(wp==WTS_SESSION_UNLOCK){
+            LogPower(L"SESSION",L"WTS_SESSION_UNLOCK (workstation unlocked)");
+            locked=false;graceUntil=GetTickCount64()+idleMs;if(enabled)SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED|ES_DISPLAY_REQUIRED);ScheduleNext();
+        }
         return 0;
     case WM_POWERBROADCAST:
         if(nativebackdrop::Running()&&!nativebackdrop::Allowed()){
             nativebackdrop::Stop();InvalidateRect(panelWindow,nullptr,FALSE);
         }
         if(wp==PBT_APMSUSPEND){
+            LogPower(L"OS_POWER",L"PBT_APMSUSPEND (system entering sleep)");
             Restore(false);SetThreadExecutionState(ES_CONTINUOUS);
             KillTimer(window,kCheckTimer);
         }
-        if(wp==PBT_APMRESUMEAUTOMATIC||wp==PBT_APMRESUMESUSPEND){
+        if(wp==PBT_APMRESUMEAUTOMATIC){
+            LogPower(L"OS_POWER",L"PBT_APMRESUMEAUTOMATIC (system wake event, e.g. timer/network/hardware)");
             Restore(false);
             media.reset();
             mediaOperation.reset();
             graceUntil=GetTickCount64()+idleMs;
-            if(wp==PBT_APMRESUMESUSPEND&&enabled&&!locked)SetKeepAwake(true);
             ScheduleNext();
         }
+        if(wp==PBT_APMRESUMESUSPEND){
+            LogPower(L"OS_POWER",L"PBT_APMRESUMESUSPEND (system wake by user input/interaction)");
+            Restore(false);
+            media.reset();
+            mediaOperation.reset();
+            graceUntil=GetTickCount64()+idleMs;
+            if(enabled&&!locked)SetKeepAwake(true);
+            ScheduleNext();
+        }
+        if(wp==PBT_POWERSETTINGCHANGE&&lp){
+            const POWERBROADCAST_SETTING* s=(const POWERBROADCAST_SETTING*)lp;
+            if(EqualGuid(s->PowerSetting,kGuidConsoleDisplayState)&&s->DataLength>=sizeof(DWORD)){
+                DWORD state=*(const DWORD*)s->Data;
+                wchar_t pMsg[128];swprintf(pMsg,128,L"GUID_CONSOLE_DISPLAY_STATE changed to %lu (%ls)",
+                                         (unsigned long)state,state==0?L"DISPLAY_OFF":state==1?L"DISPLAY_ON":state==2?L"DISPLAY_DIMMED":L"UNKNOWN");
+                LogPower(L"OS_DISPLAY_STATE",pMsg);
+                if(!restorePending && displayOff.OffRequested() && state == 1){
+                    uint64_t nowTick = GetTickCount64();
+                    if(displayOff.ShouldReassertOff(state, nowTick)){
+                        wchar_t sMsg[160];
+                        swprintf(sMsg, 160, L"Spurious display wake detected (OS reported DISPLAY_ON without user input, count=%u/%u). Arming 2000ms settle timer.",
+                                 displayOff.reassertCount, displaypower::kMaxReasserts);
+                        LogPower(L"SPURIOUS_WAKE", sMsg);
+                        reassertTimerGen = displayOff.generation;
+                        SetTimer(window, kDisplayOffReassertTimer, 2000, nullptr);
+                    } else if (displayOff.reassertCount >= displaypower::kMaxReasserts) {
+                        LogPower(L"SPURIOUS_WAKE", L"Reassert budget exhausted; exiting display-off session to restore desktop.");
+                        Restore(false);
+                    }
+                }
+            }
+            else if(EqualGuid(s->PowerSetting,kGuidSessionDisplayStatus)&&s->DataLength>=sizeof(DWORD)){
+                DWORD state=*(const DWORD*)s->Data;
+                wchar_t pMsg[128];swprintf(pMsg,128,L"GUID_SESSION_DISPLAY_STATUS changed to %lu (%ls)",
+                                         (unsigned long)state,state==0?L"DISPLAY_OFF":state==1?L"DISPLAY_ON":state==2?L"DISPLAY_DIMMED":L"UNKNOWN");
+                LogPower(L"OS_DISPLAY_STATE",pMsg);
+            }
+            else if(EqualGuid(s->PowerSetting,kGuidMonitorPowerOn)&&s->DataLength>=sizeof(DWORD)){
+                DWORD state=*(const DWORD*)s->Data;
+                wchar_t pMsg[128];swprintf(pMsg,128,L"GUID_MONITOR_POWER_ON changed to %lu (%ls)",
+                                         (unsigned long)state,state==0?L"MONITOR_OFF":state==1?L"MONITOR_ON":L"UNKNOWN");
+                LogPower(L"OS_DISPLAY_STATE",pMsg);
+                if(!restorePending && displayOff.OffRequested() && state == 1){
+                    uint64_t nowTick = GetTickCount64();
+                    if(displayOff.ShouldReassertOff(1, nowTick)){
+                        reassertTimerGen = displayOff.generation;
+                        SetTimer(window, kDisplayOffReassertTimer, 2000, nullptr);
+                    }
+                }
+            }
+        }
         return TRUE;
+    case WM_DPICHANGED:
+        if(panelWindow&&ShouldDismissPanelOnDpiChange(panelOpening,IsWindowVisible(panelWindow)!=FALSE))HidePanel();
+        RefreshIconsIfNeeded();
+        return 0;
+    case WM_DISPLAYCHANGE: {
+        if(panelWindow&&ShouldDismissPanelOnDpiChange(panelOpening,IsWindowVisible(panelWindow)!=FALSE))HidePanel();
+        RefreshIconsIfNeeded();
+        int bpp=(int)wp;
+        int cx=LOWORD(lp);
+        int cy=HIWORD(lp);
+        int monitors=GetSystemMetrics(SM_CMONITORS);
+        wchar_t dMsg[128];
+        swprintf(dMsg,128,L"WM_DISPLAYCHANGE: %dx%d %dbpp, monitor count=%d",cx,cy,bpp,monitors);
+        LogPower(L"TOPOLOGY",dMsg);
+        if(!restorePending && displayOff.OffRequested()){
+            uint64_t nowTick = GetTickCount64();
+            if(displayOff.ShouldReassertOff(1, nowTick)){
+                reassertTimerGen = displayOff.generation;
+                SetTimer(window, kDisplayOffReassertTimer, 2000, nullptr);
+            }
+        }
+        break;
+    }
     case WM_SETTINGCHANGE:
         if(nativebackdrop::Running()&&!nativebackdrop::Allowed()){
             nativebackdrop::Stop();InvalidateRect(panelWindow,nullptr,FALSE);
         }
         // Documented theme signal: re-read SystemUsesLightTheme and reload only when it actually
-        // changed; the message also fires for unrelated settings and on lock/UAC (same guard Windows
-        // Terminal ships for its taskbar icon).
-        if(lp&&!wcscmp((const wchar_t*)lp,L"ImmersiveColorSet")&&TaskbarIsLight()!=taskbarLight){LoadIcons();UpdateTray();}
+        // changed; also recheck TrayIconSize() because Display Settings scale changes can arrive
+        // without changing the theme (guarded by trayIconPx so unrelated broadcasts do no I/O).
+        if((lp&&!wcscmp((const wchar_t*)lp,L"ImmersiveColorSet"))||TrayIconSize()!=trayIconPx)
+            RefreshIconsIfNeeded();
         return 0;
     case WM_THEMECHANGED:
-        if(TaskbarIsLight()!=taskbarLight){LoadIcons();UpdateTray();}
+        RefreshIconsIfNeeded();
         break;
     case WM_QUERYENDSESSION: Restore();return TRUE;
     case WM_ENDSESSION: if(wp)Shutdown();return 0;
@@ -2518,6 +2858,13 @@ static bool FlyoutLayoutSelfTest() {
         ok &= Check(capBot6<=PanelHeight(6),L"6-tile: last caption fits inside panel height");
         ok &= Check(DividerY(6)>capBot6,L"6-tile: divider clears the last caption");
 
+        // 7-tile reflowed layout
+        Rect last7=TileRect(6,96,7);
+        const int capTop7=last7.y+last7.h+kCaptionGap;
+        const int capBot7=capTop7+kCaptionH;
+        ok &= Check(capBot7<=PanelHeight(7),L"7-tile: last caption fits inside panel height");
+        ok &= Check(DividerY(7)>capBot7,L"7-tile: divider clears the last caption");
+
         ok &= Check(SliderCenterY()>DividerY(),L"slider sits below the divider");
         ok &= Check(TickY()>SliderCenterY(),L"tick row sits below the slider");
         ok &= Check(FooterDividerY()>TickY(),L"footer divider sits below the ticks");
@@ -2539,30 +2886,30 @@ static bool FlyoutLayoutSelfTest() {
         for(int d=0;d<2;d++){
             const int dpi=dpis[d];
             struct Probe { int target; int cx, cy; };
-            Probe probes[12];
+            Probe probes[16];
             int n=0;
-            // The live panel has six tiles; probe exactly those, in the order the model assigns,
-            // using totalButtons=6 so the coordinates are the ones the panel actually uses.
-            const int tileTargets[6]={hitTileDimming,hitTileMedia,hitTileSound,hitTileFullscreen,hitTileOffMode,hitTileAutostart};
-            for(int i=0;i<6;i++){
-                Rect t=TileRect(i,dpi,6);
+            // The live panel has seven tiles; probe exactly those, in the order the model assigns,
+            // using totalButtons=7 so the coordinates are the ones the panel actually uses.
+            const int tileTargets[7]={hitTileDimming,hitTileMedia,hitTileSound,hitTileVoice,hitTileFullscreen,hitTileOffMode,hitTileAutostart};
+            for(int i=0;i<7;i++){
+                Rect t=TileRect(i,dpi,7);
                 probes[n].target=tileTargets[i];
                 probes[n].cx=t.x+t.w/2;
                 probes[n].cy=t.y+t.h/2;
                 n++;
             }
-            Rect tr=SliderTrackRect(dpi,6);
+            Rect tr=SliderTrackRect(dpi,7);
             probes[n].target=hitSliderTrack; probes[n].cx=tr.x+tr.w/2; probes[n].cy=tr.y; n++;
-            Rect dn=DimNowRect(dpi,6);
+            Rect dn=DimNowRect(dpi,7);
             probes[n].target=hitDimNow; probes[n].cx=dn.x+dn.w/2; probes[n].cy=dn.y+dn.h/2; n++;
             // The new button must not overlap dim-now or exit: its own centre has to resolve to
             // its own target, which is exactly what an overlap would break.
-            Rect off=DisplaysOffRect(dpi,6);
+            Rect off=DisplaysOffRect(dpi,7);
             probes[n].target=hitDisplaysOff; probes[n].cx=off.x+off.w/2; probes[n].cy=off.y+off.h/2; n++;
-            Rect fe=FooterExitRect(dpi,6);
+            Rect fe=FooterExitRect(dpi,7);
             probes[n].target=hitFooterExit; probes[n].cx=fe.x+fe.w/2; probes[n].cy=fe.y+fe.h/2; n++;
             for(int p=0;p<n;p++){
-                int got=HitTest(probes[p].cx,probes[p].cy,dpi,6);
+                int got=HitTest(probes[p].cx,probes[p].cy,dpi,7);
                 ok &= Check(got==probes[p].target,L"control centre maps to its own target");
                 // Every probed point must be inside the panel, otherwise the probe is itself
                 // meaningless and the assertion would pass for the wrong reason.
@@ -2755,12 +3102,12 @@ static bool FlyoutLayoutSelfTest() {
         ok &= Check(HitTest(TileRect(0,96,5).x+10, TileRect(0,96,5).y+10, 96, 5) == hitTileDimming, L"5-tile: hit tile 0 is Dimming");
         ok &= Check(HitTest(TileRect(1,96,5).x+10, TileRect(1,96,5).y+10, 96, 5) == hitTileMedia, L"5-tile: hit tile 1 is Media");
         ok &= Check(HitTest(TileRect(2,96,5).x+10, TileRect(2,96,5).y+10, 96, 5) == hitTileSound, L"5-tile: hit tile 2 is Sound");
-        ok &= Check(HitTest(TileRect(3,96,5).x+10, TileRect(3,96,5).y+10, 96, 5) == hitTileFullscreen, L"5-tile: hit tile 3 is Fullscreen");
-        ok &= Check(HitTest(TileRect(4,96,5).x+10, TileRect(4,96,5).y+10, 96, 5) == hitTileOffMode, L"5-tile: hit tile 4 is Off at idle");
+        ok &= Check(HitTest(TileRect(3,96,5).x+10, TileRect(3,96,5).y+10, 96, 5) == hitTileVoice, L"5-tile: hit tile 3 is Voice input");
+        ok &= Check(HitTest(TileRect(4,96,5).x+10, TileRect(4,96,5).y+10, 96, 5) == hitTileFullscreen, L"5-tile: hit tile 4 is Full screen");
 
-        // 6 tiles hit test: the six the panel actually shows
-        ok &= Check(HitTest(TileRect(4,96,6).x+10, TileRect(4,96,6).y+10, 96, 6) == hitTileOffMode, L"6-tile: hit tile 4 is Off at idle");
-        ok &= Check(HitTest(TileRect(5,96,6).x+10, TileRect(5,96,6).y+10, 96, 6) == hitTileAutostart, L"6-tile: hit tile 5 is Autostart");
+        // 6 tiles hit test
+        ok &= Check(HitTest(TileRect(4,96,6).x+10, TileRect(4,96,6).y+10, 96, 6) == hitTileFullscreen, L"6-tile: hit tile 4 is Full screen");
+        ok &= Check(HitTest(TileRect(5,96,6).x+10, TileRect(5,96,6).y+10, 96, 6) == hitTileOffMode, L"6-tile: hit tile 5 is Off at idle");
         // Every drawn tile must resolve to a target, and no two tiles may share one - a shared
         // target means one of them toggles the other one's setting.
         int seenTargets[6]={};
@@ -2783,8 +3130,34 @@ static bool FlyoutLayoutSelfTest() {
         ok &= Check(a5.h == MulDiv(PanelHeight(5), 96, 96), L"AnchorPanel with 5 buttons matches PanelHeight(5)");
         ok &= Check(a6.h == MulDiv(PanelHeight(6), 96, 96), L"AnchorPanel with 6 buttons matches PanelHeight(6)");
 
-        // TileRect clamps totalButtons > 6 to 6
-        ok &= Check(TileRect(4, 96, 7).w == TileRect(4, 96, 6).w, L"TileRect clamps totalButtons > 6 to 6");
+        // 7 buttons: 4 on row 0, 3 on row 1
+        ok &= Check(TileRect(0,96,7).y==TileRect(1,96,7).y&&TileRect(1,96,7).y==TileRect(2,96,7).y&&TileRect(2,96,7).y==TileRect(3,96,7).y,L"7-tile: row 0 tiles share top edge");
+        ok &= Check(TileRect(4,96,7).y==TileRect(5,96,7).y&&TileRect(5,96,7).y==TileRect(6,96,7).y,L"7-tile: row 1 tiles share top edge");
+        ok &= Check(TileRect(4,96,7).y>TileRect(0,96,7).y,L"7-tile: row 1 is below row 0");
+        ok &= Check(TileRect(7,96,7).w==0,L"7-tile: index 7 is out of range");
+        ok &= Check(PanelHeight(7)==PanelHeight(4)+kRowPitch,L"7-tile: panel height expands by kRowPitch");
+
+        // 7 tiles hit test: the seven the panel actually shows
+        ok &= Check(HitTest(TileRect(0,96,7).x+10, TileRect(0,96,7).y+10, 96, 7) == hitTileDimming, L"7-tile: hit tile 0 is Dimming");
+        ok &= Check(HitTest(TileRect(1,96,7).x+10, TileRect(1,96,7).y+10, 96, 7) == hitTileMedia, L"7-tile: hit tile 1 is Media");
+        ok &= Check(HitTest(TileRect(2,96,7).x+10, TileRect(2,96,7).y+10, 96, 7) == hitTileSound, L"7-tile: hit tile 2 is Sound");
+        ok &= Check(HitTest(TileRect(3,96,7).x+10, TileRect(3,96,7).y+10, 96, 7) == hitTileVoice, L"7-tile: hit tile 3 is Voice input");
+        ok &= Check(HitTest(TileRect(4,96,7).x+10, TileRect(4,96,7).y+10, 96, 7) == hitTileFullscreen, L"7-tile: hit tile 4 is Full screen");
+        ok &= Check(HitTest(TileRect(5,96,7).x+10, TileRect(5,96,7).y+10, 96, 7) == hitTileOffMode, L"7-tile: hit tile 5 is Off at idle");
+        ok &= Check(HitTest(TileRect(6,96,7).x+10, TileRect(6,96,7).y+10, 96, 7) == hitTileAutostart, L"7-tile: hit tile 6 is Autostart");
+        int seenTargets7[7]={};
+        for(int i=0;i<7;i++){
+            const int t=HitTest(TileRect(i,96,7).x+10, TileRect(i,96,7).y+10, 96, 7);
+            ok &= Check(t!=hitNone&&t!=hitSliderTrack&&t!=hitDimNow&&t!=hitFooterExit,L"7-tile: every tile resolves to a tile target");
+            for(int j=0;j<i;j++)ok &= Check(seenTargets7[j]!=t,L"7-tile: no two tiles share a target");
+            seenTargets7[i]=t;
+        }
+
+        Rect a7 = AnchorPanel(96, 0, 0, 1920, 1080, 7);
+        ok &= Check(a7.h == MulDiv(PanelHeight(7), 96, 96), L"AnchorPanel with 7 buttons matches PanelHeight(7)");
+
+        // TileRect clamps totalButtons > 7 to 7
+        ok &= Check(TileRect(4, 96, 8).w == TileRect(4, 96, 7).w, L"TileRect clamps totalButtons > 7 to 7");
 
         // Slider thumb outer edge hit testing at min and max detents across DPIs
         for(int d=0; d<2; d++){
@@ -2799,7 +3172,7 @@ static bool FlyoutLayoutSelfTest() {
 
         // Multi-DPI pixel sweep for 5 and 6 buttons: every pixel resolves to a known target
         const int reflowSweepDpis[4] = { 96, 120, 144, 192 };
-        for(int bc = 5; bc <= 6; bc++){
+        for(int bc = 5; bc <= 7; bc++){
             for(int d = 0; d < 4; d++){
                 int dpi = reflowSweepDpis[d];
                 bool allKnown = true;
@@ -2946,6 +3319,39 @@ static bool FlyoutLayoutSelfTest() {
     // is shown, and every rect becoming zero-width would silently draw nothing.
     ok &= Check(TileRect(0,0).w>0,L"zero DPI does not collapse tile");
     ok &= Check(AnchorPanel(0,0,0,1920,1040).w>0,L"zero DPI does not collapse panel");
+
+    // Fractional Windows Display Settings scales (125%, 150%, 175%) and mixed-DPI monitors.
+    {
+        const int fracDpis[3]={120,144,168};
+        const int expectedW[3]={450,540,630};
+        for(int i=0;i<3;i++){
+            const int d=fracDpis[i];
+            Rect p7=AnchorPanel(d,0,0,2560,1400,7);
+            ok &= Check(p7.w==expectedW[i],L"fractional DPI panel width matches exact scale");
+            ok &= Check(p7.h==MulDiv(PanelHeight(7),d,96),L"fractional DPI panel height matches exact scale");
+            ok &= Check(p7.x+p7.w==2560-MulDiv(kPanelEdgeGap,d,96),L"fractional DPI right edge gap scales");
+            ok &= Check(p7.y+p7.h==1400-MulDiv(kPanelEdgeGap,d,96),L"fractional DPI bottom edge gap scales");
+            Rect t0=TileRect(0,d,7);
+            ok &= Check(HitTest(t0.x+t0.w/2,t0.y+t0.h/2,d,7)==hitTileDimming,L"fractional DPI tile 0 hit-tests cleanly");
+            Rect fe=FooterExitRect(d,7);
+            ok &= Check(HitTest(fe.x+fe.w/2,fe.y+fe.h/2,d,7)==hitFooterExit,L"fractional DPI exit button hit-tests cleanly");
+        }
+        // TrayIconPxForDpi covers every baked ICO resolution from 100% (16 px) to 300% (48 px)
+        // and never substitutes the SM_CXSMICON metric id (49) when metricsPx is unavailable.
+        const int scaleDpis[8]={96,120,144,168,192,216,240,288};
+        const int scalePx[8]={16,20,24,28,32,36,40,48};
+        for(int i=0;i<8;i++){
+            ok &= Check(TrayIconPxForDpi(scaleDpis[i],0)==scalePx[i],L"tray icon fallback matches native ICO scale");
+        }
+        ok &= Check(TrayIconPxForDpi(168,28)==28,L"tray icon honours GetSystemMetricsForDpi when present");
+        ok &= Check(TrayIconPxForDpi(0,0)==16&&TrayIconPxForDpi(72,0)==16,L"tray icon floors at 16 px");
+        // Cross-monitor open fires WM_DPICHANGED synchronously while panelOpening is true and must
+        // not self-dismiss; an already-visible panel must dismiss when Display Settings change.
+        ok &= Check(!ShouldDismissPanelOnDpiChange(true,true),L"WM_DPICHANGED during ShowPanel does not dismiss");
+        ok &= Check(!ShouldDismissPanelOnDpiChange(true,false),L"WM_DPICHANGED during hidden ShowPanel does not dismiss");
+        ok &= Check(!ShouldDismissPanelOnDpiChange(false,false),L"WM_DPICHANGED while hidden is a no-op");
+        ok &= Check(ShouldDismissPanelOnDpiChange(false,true),L"WM_DPICHANGED while open dismisses the panel");
+    }
 
     return ok;
 }
@@ -3109,6 +3515,17 @@ static bool AccentChecks() {
     ok&=Check(AccentFromPalette(measured,16,0)==0xECDCAAu,L"accent: AccentPalette[0] is the lighter shade #ECDCAA");
     ok&=Check(AccentFromPalette(measured,16,1)!=AccentFromPalette(measured,16,0),L"accent: the tile fill is not the lightest shade");
     ok&=Check(AccentFromPalette(measured,16,2)==0xB28249u,L"accent: entry 2 reads as its own shade");
+    // MEASURED 2026-11-04: Full 32-byte AccentPalette ramp (eight 4-byte entries light to dark):
+    // [0] #CAE7ED, [1] #A8C6D5, [2] #6C8DAD, [3] #57779C, [4] #445D82, [5] #2C3D61, [6] #10183B, [7] #881798.
+    const BYTE measured32[32]={0xCA,0xE7,0xED,0x00, 0xA8,0xC6,0xD5,0x00,
+                              0x6C,0x8D,0xAD,0x00, 0x57,0x77,0x9C,0x00,
+                              0x44,0x5D,0x82,0x00, 0x2C,0x3D,0x61,0x00,
+                              0x10,0x18,0x3B,0x00, 0x88,0x17,0x98,0x00};
+    ok&=Check(AccentFromPalette(measured32,32,1)==0xA8C6D5u,L"accent: AccentPalette[1] is Dark Mode resting fill #A8C6D5");
+    ok&=Check(AccentFromPalette(measured32,32,0)==0xCAE7EDu,L"accent: AccentPalette[0] is Dark Mode hover highlight #CAE7ED");
+    ok&=Check(AccentFromPalette(measured32,32,4)==0x445D82u,L"accent: AccentPalette[4] is Light Mode resting fill #445D82");
+    ok&=Check(AccentFromPalette(measured32,32,5)==0x2C3D61u,L"accent: AccentPalette[5] is Light Mode hover highlight #2C3D61");
+    ok&=Check(AccentFromPalette(measured32,32,4)!=AccentFromPalette(measured32,32,1),L"accent: light mode resting fill differs from dark mode fill");
     // Short and absent palettes must be refused rather than read out of bounds. Entry 1 needs
     // seven bytes, so a six-byte palette must fail instead of reading a partial entry.
     ok&=Check(AccentFromPalette(measured,6,1)==0,L"accent: a palette too short for entry 1 is refused");
@@ -3164,6 +3581,66 @@ static bool AccentChecks() {
             px=GetPixel(mem,t.x+10,t.y+10);
             const unsigned int heldRgb=((unsigned int)GetRValue(px)<<16)|((unsigned int)GetGValue(px)<<8)|GetBValue(px);
             ok&=Check(heldRgb!=hoverRgb,L"accent: the press state differs from hover");
+            // Light theme surface check: paint light panel and verify tile fill is AccentPalette[4] (#445D82)
+            // and hover is AccentPalette[5] (#2C3D61).
+            {
+                s.dark=false;
+                s.accent=0x445D82u;
+                s.accentHover=0x2C3D61u;
+                s.hover=hitNone;
+                s.pressed=hitNone;
+                PaintPanel(mem,kPanelWidth,PanelHeight(),s,96);
+                px=GetPixel(mem,t.x+10,t.y+10);
+                const unsigned int lightTileRgb=((unsigned int)GetRValue(px)<<16)|((unsigned int)GetGValue(px)<<8)|GetBValue(px);
+                ok&=Check(lightTileRgb==0x445D82u,L"accent: light theme painted tile pixel is #445D82");
+                s.hover=hitTileDimming;
+                PaintPanel(mem,kPanelWidth,PanelHeight(),s,96);
+                px=GetPixel(mem,t.x+10,t.y+10);
+                const unsigned int lightHoverRgb=((unsigned int)GetRValue(px)<<16)|((unsigned int)GetGValue(px)<<8)|GetBValue(px);
+                ok&=Check(lightHoverRgb==0x2C3D61u,L"accent: light theme hovered tile paints #2C3D61");
+                ok&=Check(lightHoverRgb!=lightTileRgb,L"accent: light theme hover differs from resting fill");
+                s.pressed=hitTileDimming;
+                PaintPanel(mem,kPanelWidth,PanelHeight(),s,96);
+                px=GetPixel(mem,t.x+10,t.y+10);
+                const unsigned int lightHeldRgb=((unsigned int)GetRValue(px)<<16)|((unsigned int)GetGValue(px)<<8)|GetBValue(px);
+                ok&=Check(lightHeldRgb!=lightHoverRgb,L"accent: light theme pressed state differs from hover");
+
+                // Button elevation outlines and bottom drop shadows (StrokeElevationRound):
+                // 1. Active tile in Light Mode: top edge has white highlight, bottom edge has dark shadow
+                s.hover=hitNone;
+                s.pressed=hitNone;
+                s.enabled=true;
+                PaintPanel(mem,kPanelWidth,PanelHeight(),s,96);
+                COLORREF actTop=GetPixel(mem,t.x+t.w/2,t.y);
+                COLORREF actBottom=GetPixel(mem,t.x+t.w/2,t.y+t.h-1);
+                const int actLumTop=(GetRValue(actTop)*299+GetGValue(actTop)*587+GetBValue(actTop)*114)/1000;
+                const int actLumBottom=(GetRValue(actBottom)*299+GetGValue(actBottom)*587+GetBValue(actBottom)*114)/1000;
+                ok&=Check(actTop!=actBottom,L"elevation: light active tile top outline differs from bottom shadow");
+                ok&=Check(actLumTop>actLumBottom,L"elevation: light active tile top highlight is brighter than bottom shadow");
+
+                // 2. Inactive tile in Light Mode: top edge is default stroke, bottom edge is darker secondary stroke
+                s.enabled=false;
+                PaintPanel(mem,kPanelWidth,PanelHeight(),s,96);
+                COLORREF inactTop=GetPixel(mem,t.x+t.w/2,t.y);
+                COLORREF inactBottom=GetPixel(mem,t.x+t.w/2,t.y+t.h-1);
+                const int inactLumTop=(GetRValue(inactTop)*299+GetGValue(inactTop)*587+GetBValue(inactTop)*114)/1000;
+                const int inactLumBottom=(GetRValue(inactBottom)*299+GetGValue(inactBottom)*587+GetBValue(inactBottom)*114)/1000;
+                ok&=Check(inactTop!=inactBottom,L"elevation: light inactive tile top outline differs from bottom shadow");
+                ok&=Check(inactLumTop>inactLumBottom,L"elevation: light inactive tile bottom shadow stroke is darker than top stroke");
+
+                // 3. Active tile in Dark Mode: top edge has highlight, bottom edge has shadow
+                s.dark=true;
+                s.enabled=true;
+                s.accent=0xD4BB8Bu;
+                s.accentHover=0xECDCAAu;
+                PaintPanel(mem,kPanelWidth,PanelHeight(),s,96);
+                COLORREF darkActTop=GetPixel(mem,t.x+t.w/2,t.y);
+                COLORREF darkActBottom=GetPixel(mem,t.x+t.w/2,t.y+t.h-1);
+                const int darkActLumTop=(GetRValue(darkActTop)*299+GetGValue(darkActTop)*587+GetBValue(darkActTop)*114)/1000;
+                const int darkActLumBottom=(GetRValue(darkActBottom)*299+GetGValue(darkActBottom)*587+GetBValue(darkActBottom)*114)/1000;
+                ok&=Check(darkActTop!=darkActBottom,L"elevation: dark active tile top outline differs from bottom shadow");
+                ok&=Check(darkActLumTop>darkActLumBottom,L"elevation: dark active tile top highlight is brighter than bottom shadow");
+            }
             SelectObject(mem,old);
             DeleteObject(bmp);
         }
@@ -3225,6 +3702,9 @@ static bool AccentChecks() {
         // #0078D4 luminance: (0*299 + 120*587 + 212*114)/1000 = 94 <= 140
         int lumDark=(0*299 + 120*587 + 212*114)/1000;
         ok&=Check(lumDark<=140,L"accent contrast: #0078D4 is low luminance (<=140)");
+        // #445D82 luminance: (68*299 + 93*587 + 130*114)/1000 = 89 <= 140 -> onAccent is white
+        int lumLightAccent=(0x44*299 + 0x5D*587 + 0x82*114)/1000;
+        ok&=Check(lumLightAccent<=140,L"accent contrast: #445D82 is low luminance (<=140), glyph is white");
     }
     // Footer repaint resource checks across light, dark and disabled panel states.
     {
@@ -3264,13 +3744,12 @@ static bool AccentChecks() {
         sessionstats::FormatWhen(120000ULL,false,buf,32);
         ok&=Check(wcscmp(buf,L"2 min")==0,L"FormatWhen: 120000 ms formats as '2 min'");
         sessionstats::FormatWhen(3600000ULL,false,buf,32);
-        ok&=Check(wcscmp(buf,L"60 min")==0,L"FormatWhen: 1 hour formats as '60 min'");
+        ok&=Check(wcscmp(buf,L"1 h")==0,L"FormatWhen: 1 hour formats as '1 h'");
         sessionstats::FormatWhen(180000ULL,true,buf,32);
         ok&=Check(wcscmp(buf,L"00:03")==0,L"FormatWhen: past 180000 ms formats as '00:03'");
     }
-    // "Last dim" is a plain minute count ("N min"). Minutes never roll
-    // up into hours or days: the user asked for minutes, so a dim from yesterday reads as a
-    // large minute count rather than a clock time.
+    // "Last dim" formats elapsed time in human-readable intervals (< 60 min as min,
+    // < 24 h as h/min, >= 24 h as d/h).
     {
         wchar_t buf[32];
         sessionstats::FormatWhen(59999ULL,false,buf,32);
@@ -3279,12 +3758,16 @@ static bool AccentChecks() {
         ok&=Check(wcscmp(buf,L"1 min")==0,L"LastDim: one minute reads '1 min'");
         sessionstats::FormatWhen(59ULL*60000ULL,false,buf,32);
         ok&=Check(wcscmp(buf,L"59 min")==0,L"LastDim: 59 minutes stays minutes");
+        sessionstats::FormatWhen(60ULL*60000ULL,false,buf,32);
+        ok&=Check(wcscmp(buf,L"1 h")==0,L"LastDim: 60 minutes formats as '1 h'");
+        sessionstats::FormatWhen(344ULL*60000ULL,false,buf,32);
+        ok&=Check(wcscmp(buf,L"5 h 44 min")==0,L"LastDim: 344 min formats as '5 h 44 min'");
         sessionstats::FormatWhen(24ULL*3600000ULL,false,buf,32);
-        ok&=Check(wcscmp(buf,L"1440 min")==0,L"LastDim: a day is still minutes, not hours");
+        ok&=Check(wcscmp(buf,L"1 d")==0,L"LastDim: a day formats as '1 d'");
         sessionstats::FormatWhen(1581ULL*60000ULL,false,buf,32);
-        ok&=Check(wcscmp(buf,L"1581 min")==0,L"LastDim: a day-old dim is a minute count");
+        ok&=Check(wcscmp(buf,L"1 d 2 h")==0,L"LastDim: 1581 min formats as '1 d 2 h'");
         sessionstats::FormatWhen(400ULL*86400000ULL,false,buf,32);
-        ok&=Check(wcscmp(buf,L"576000 min")==0,L"LastDim: very old dims stay minutes");
+        ok&=Check(wcscmp(buf,L"400 d")==0,L"LastDim: very old dims stay days");
         ok&=Check(sessionstats::FormatWhen(0ULL,false,nullptr,32)==0,L"LastDim: a null destination is refused");
         wchar_t one[2];one[0]=L'X';one[1]=L'X';
         ok&=Check(sessionstats::FormatWhen(0ULL,false,one,1)==0&&one[0]==L'\0',L"LastDim: a one-slot buffer takes only a terminator");
@@ -3349,8 +3832,6 @@ static bool AccentChecks() {
                 for(int dx=-7;dx<=7;dx++){
                     COLORREF px=GetPixel(mem,tFolder.x+tFolder.w/2+dx,tFolder.y+tFolder.h/2+dy);
                     const int r=GetRValue(px),g=GetGValue(px),b=GetBValue(px);
-                    // On the dark theme's inactive tile the glyph is white. The classic
-                    // failure was a binary white core with no intermediate coverage.
                     if(px!=folderFill){
                         folderPixels++;
                         if(!(r>207&&g>207&&b>207)) folderEdges++;
@@ -3359,6 +3840,25 @@ static bool AccentChecks() {
             }
             ok&=Check(folderPixels>0,L"glyph: tile 5 (Folder/IC.folder) rendered strokes");
             ok&=Check(folderEdges>0,L"glyph: tile 5 (Folder/IC.folder) has antialiased edge coverage");
+
+            // Verify 7-button reflow for tile 3 (Voice input/IC.voice)
+            s.buttonCount=7;
+            PaintPanel(mem,kPanelWidth,PanelHeight(7),s,96);
+            Rect tVoice=TileRect(3,96,7);
+            int voicePixels=0, voiceEdges=0;
+            const COLORREF voiceFill=GetPixel(mem,tVoice.x+tVoice.w/2,tVoice.y+3);
+            for(int dy=-7;dy<=7;dy++){
+                for(int dx=-7;dx<=7;dx++){
+                    COLORREF px=GetPixel(mem,tVoice.x+tVoice.w/2+dx,tVoice.y+tVoice.h/2+dy);
+                    const int r=GetRValue(px),g=GetGValue(px),b=GetBValue(px);
+                    if(px!=voiceFill){
+                        voicePixels++;
+                        if(!(r>207&&g>207&&b>207)) voiceEdges++;
+                    }
+                }
+            }
+            ok&=Check(voicePixels>0,L"glyph: tile 3 (Voice input/gVoice) rendered strokes");
+            ok&=Check(voiceEdges>0,L"glyph: tile 3 (Voice input/gVoice) has antialiased edge coverage");
             // The bottom ribbon is its own opaque plate, not a translucent tint over the panel
             // base. Sampled from a painted surface because that is the only way to prove the
             // blend did not sneak back in: a tint over #2C2C2C can never land on #222222.
@@ -3580,7 +4080,7 @@ static int SelfTest() {
     // clean one beside the invisible one.
     {
         Settings defaults=DefaultSettings();
-        ok &= Check(defaults.enabled&&defaults.protectMedia&&defaults.protectSound&&defaults.protectFullscreen&&defaults.idleMinutes==2&&defaults.iconDesign==4&&defaults.offMinutes==0,L"settings defaults match the shipped profile: design 4 is the default icon, displays-off is opt-in");
+        ok &= Check(defaults.enabled&&defaults.protectMedia&&defaults.protectSound&&defaults.protectVoice&&defaults.protectFullscreen&&defaults.idleMinutes==2&&defaults.iconDesign==4&&defaults.offMinutes==0,L"settings defaults match the shipped profile: design 4 is the default icon, displays-off is opt-in");
         // The real damaged file: BOM, then two [Settings] sections. The LAST one wins - it is
         // the one the profile API actually read, so nothing the user chose is lost.
         const char* damaged="\xEF\xBB\xBF[Settings]\r\nEnabled=1\r\nProtectMedia=1\r\nProtectFullscreen=1\r\nIdleMinutes=2\r\nIcon=4\r\n[Settings]\r\nEnabled=0\r\nProtectMedia=0\r\nProtectFullscreen=1\r\nIdleMinutes=1\r\nIcon=4\r\n";
@@ -3593,12 +4093,13 @@ static int SelfTest() {
         ok &= Check(!bom.enabled&&bom.idleMinutes==7&&bom.protectMedia,L"BOM is skipped and LF endings parse");
         // A key that is absent keeps its default rather than becoming zero.
         Settings absent=ParseSettings("[Settings]\nIcon=2\n");
-        ok &= Check(absent.enabled&&absent.protectMedia&&absent.protectSound&&absent.protectFullscreen,L"absent booleans keep their defaults");
+        ok &= Check(absent.enabled&&absent.protectMedia&&absent.protectSound&&absent.protectVoice&&absent.protectFullscreen,L"absent booleans keep their defaults");
         // The Sound switch is independent of the Media switch: turning one off must not silently
         // turn the other one off, because they gate different signals.
         Settings soundOff=ParseSettings("[Settings]\r\nProtectSound=0\r\n");
         ok &= Check(!soundOff.protectSound&&soundOff.protectMedia,L"ProtectSound=0 leaves ProtectMedia alone");
         ok &= Check(ParseSettings("[Settings]\r\nProtectMedia=0\r\n").protectSound,L"ProtectMedia=0 leaves ProtectSound alone");
+        ok &= Check(!ParseSettings("[Settings]\r\nProtectVoice=0\r\n").protectVoice&&ParseSettings("[Settings]\r\nProtectVoice=0\r\n").protectMedia,L"ProtectVoice=0 leaves ProtectMedia alone");
         ok &= Check(absent.idleMinutes==2&&absent.iconDesign==2,L"absent IdleMinutes defaults; present Icon applies");
         // An unparseable value keeps its default too.
         Settings junk=ParseSettings("[Settings]\r\nEnabled=yes\r\nIdleMinutes=\r\nIcon=3x\r\n");
@@ -3618,10 +4119,10 @@ static int SelfTest() {
         int lineFeeds=0,bareLineFeeds=0;
         for(const char* c=canonical;*c;c++)if(*c=='\n'){lineFeeds++;if(c==canonical||c[-1]!='\r')bareLineFeeds++;}
         // Ten keys + the section header = eleven CRLF line breaks.
-        ok &= Check(lineFeeds==11&&bareLineFeeds==0,L"canonical text is CRLF throughout");
+        ok &= Check(lineFeeds==12&&bareLineFeeds==0,L"canonical text is CRLF throughout");
         ok &= Check(SettingsTextIsCanonical(canonical),L"canonical text is recognised as canonical");
         Settings roundTrip=ParseSettings(canonical);
-        ok &= Check(roundTrip.enabled==healed.enabled&&roundTrip.protectMedia==healed.protectMedia&&roundTrip.protectSound==healed.protectSound&&roundTrip.protectFullscreen==healed.protectFullscreen&&roundTrip.idleMinutes==healed.idleMinutes&&roundTrip.iconDesign==healed.iconDesign&&roundTrip.offMinutes==healed.offMinutes&&roundTrip.offInsteadOfDim==healed.offInsteadOfDim,L"canonical text round-trips through the parser");
+        ok &= Check(roundTrip.enabled==healed.enabled&&roundTrip.protectMedia==healed.protectMedia&&roundTrip.protectSound==healed.protectSound&&roundTrip.protectVoice==healed.protectVoice&&roundTrip.protectFullscreen==healed.protectFullscreen&&roundTrip.idleMinutes==healed.idleMinutes&&roundTrip.iconDesign==healed.iconDesign&&roundTrip.offMinutes==healed.offMinutes&&roundTrip.offInsteadOfDim==healed.offInsteadOfDim,L"canonical text round-trips through the parser");
         // Displays-off: clamped like the idle threshold, and 0 must survive the round trip as
         // "never" rather than being turned into a minimum of one minute.
         ok &= Check(ClampOffMinutes(-5)==0&&ClampOffMinutes(0)==0&&ClampOffMinutes(7)==7&&ClampOffMinutes(61)==60,L"OffMinutes is clamped to 0..60");
@@ -3650,7 +4151,7 @@ static int SelfTest() {
         ok &= Check(ParseSettings("[Settings]\r\n").acrylic,L"an absent Acrylic keeps the default");
         {
             Settings acrylicOff;
-            acrylicOff.enabled=true;acrylicOff.protectMedia=true;acrylicOff.protectSound=true;
+            acrylicOff.enabled=true;acrylicOff.protectMedia=true;acrylicOff.protectSound=true;acrylicOff.protectVoice=true;
             acrylicOff.protectFullscreen=true;acrylicOff.idleMinutes=5;acrylicOff.iconDesign=4;
             acrylicOff.offMinutes=0;acrylicOff.offInsteadOfDim=false;acrylicOff.acrylic=false;
             char acrylicText[256];int acrylicLen=FormatSettings(acrylicOff,acrylicText,sizeof(acrylicText));
@@ -3663,14 +4164,17 @@ static int SelfTest() {
             DWORD savedOffMinutes=offMinutes;
             bool savedOffInsteadOfDim=offInsteadOfDim;
             bool savedProtectSound=protectSound;
+            bool savedProtectVoice=protectVoice;
             offMinutes=17;
             offInsteadOfDim=true;
             protectSound=false;
+            protectVoice=false;
             Settings current=CurrentSettings();
-            ok &= Check(current.offMinutes==17&&current.offInsteadOfDim&&!current.protectSound,L"CurrentSettings carries every field (an unset member heals garbage)");
+            ok &= Check(current.offMinutes==17&&current.offInsteadOfDim&&!current.protectSound&&!current.protectVoice,L"CurrentSettings carries every field (an unset member heals garbage)");
             offMinutes=savedOffMinutes;
             offInsteadOfDim=savedOffInsteadOfDim;
             protectSound=savedProtectSound;
+            protectVoice=savedProtectVoice;
         }
         ok &= Check(!SettingsTextIsCanonical(damaged),L"the BOM'd duplicate file is not canonical");
         ok &= Check(!SettingsTextIsCanonical(""),L"an absent file is not canonical");
@@ -3790,6 +4294,46 @@ static int AcrylicTest() {
     return (ok && st.fineBefore > 0.01 && st.fineAfter < st.fineBefore * 0.5 && st.coarseAfter > st.fineAfter) ? 0 : 1;
 }
 
+static const wchar_t* DescribeDpiAwareness() {
+    typedef void*(WINAPI* GetThreadCtxFn)();
+    typedef int(WINAPI* GetAwarenessFn)(void*);
+    typedef BOOL(WINAPI* EqualCtxFn)(void*,void*);
+    HMODULE user=GetModuleHandleW(L"user32.dll");
+    if(!user)return L"unknown";
+    auto getCtx=(GetThreadCtxFn)GetProcAddress(user,"GetThreadDpiAwarenessContext");
+    auto getAw=(GetAwarenessFn)GetProcAddress(user,"GetAwarenessFromDpiAwarenessContext");
+    auto eqCtx=(EqualCtxFn)GetProcAddress(user,"AreDpiAwarenessContextsEqual");
+    if(!getCtx)return L"legacy";
+    void* ctx=getCtx();
+    if(eqCtx&&eqCtx(ctx,(void*)-4))return L"PerMonitorV2";
+    if(eqCtx&&eqCtx(ctx,(void*)-3))return L"PerMonitor";
+    if(getAw){
+        int aw=getAw(ctx);
+        if(aw==2)return L"PerMonitor";
+        if(aw==1)return L"System";
+        if(aw==0)return L"Unaware";
+    }
+    return L"unknown";
+}
+struct DiagMonitorCtx { FILE* f; int count; };
+static BOOL CALLBACK DiagnoseMonitorProc(HMONITOR mon,HDC,LPRECT,LPARAM lp) {
+    DiagMonitorCtx* ctx=(DiagMonitorCtx*)lp;
+    MONITORINFOEXW mi={};
+    mi.cbSize=sizeof(mi);
+    if(GetMonitorInfoW(mon,&mi)){
+        const int dpi=MonitorDpi(mon,nullptr);
+        const int pct=MulDiv(dpi,100,96);
+        const bool primary=(mi.dwFlags&MONITORINFOF_PRIMARY)!=0;
+        ctx->count++;
+        fwprintf(ctx->f,L"Display %d (%ls%ls): %ldx%ld at (%ld,%ld), work (%ld,%ld)-(%ld,%ld), %d DPI (%d%%)\n",
+                 ctx->count,mi.szDevice,primary?L", primary":L"",
+                 mi.rcMonitor.right-mi.rcMonitor.left,mi.rcMonitor.bottom-mi.rcMonitor.top,
+                 mi.rcMonitor.left,mi.rcMonitor.top,
+                 mi.rcWork.left,mi.rcWork.top,mi.rcWork.right,mi.rcWork.bottom,
+                 dpi,pct);
+    }
+    return TRUE;
+}
 static int Diagnose() {
     // Both signals are measured, not derived: a diagnostic must be able to show the exact case
     // that motivated the fallback (SMTC empty while the audio stack is rendering).
@@ -3798,6 +4342,8 @@ static int Diagnose() {
     for(int i=0;i<100&&session<0&&SUCCEEDED(mediaError);i++){Sleep(20);session=MediaPlaying();}
     HRESULT audioHr=S_OK;int active=0,total=0;
     int audioState=audio::AnyActive(&audioHr,&active,&total);
+    HRESULT voiceHr=S_OK;int activeCap=0,totalCap=0;
+    int voiceState=audio::AnyCaptureActive(&voiceHr,&activeCap,&totalCap);
     int playing=session!=0?session:audioState;
     Saved probe={};HRESULT hr=Capture(probe);
     // DDC/CI is the path that exists on a desktop, so a diagnostic that cannot see it would
@@ -3809,7 +4355,8 @@ static int Diagnose() {
     // The two signals are reported apart because they fail apart: an empty SMTC list with audio
     // rendering is exactly the browser-with-media-keys-off case the fallback exists for.
     fwprintf(f,L"Media session (SMTC): %ls\nAudio playback (WASAPI): %ls\nAudio sessions: %d active of %d\nAudio HRESULT: 0x%08lX\n",session==1?L"playing":session==0?L"not playing":L"unavailable",audioState==1?L"playing":audioState==0?L"not playing":L"unavailable",active,total,(unsigned long)audioHr);
-    fwprintf(f,L"Protections: media %ls, sound %ls, full screen %ls, off at idle %ls\n",protectMedia?L"on":L"off",protectSound?L"on":L"off",protectFullscreen?L"on":L"off",offInsteadOfDim?L"on":L"off");
+    fwprintf(f,L"Voice input (WASAPI capture): %ls\nCapture sessions: %d active of %d\nCapture HRESULT: 0x%08lX\n",voiceState==1?L"active":voiceState==0?L"inactive":L"unavailable",activeCap,totalCap,(unsigned long)voiceHr);
+    fwprintf(f,L"Protections: media %ls, sound %ls, voice %ls, full screen %ls, off at idle %ls\n",protectMedia?L"on":L"off",protectSound?L"on":L"off",protectVoice?L"on":L"off",protectFullscreen?L"on":L"off",offInsteadOfDim?L"on":L"off");
     for(DWORD i=0;i<probe.count;i++)fwprintf(f,L"Panel %lu brightness: %u%%\n",i+1,probe.panels[i].brightness);
     fwprintf(f,L"DDC/CI library: %ls\nDDC monitors: %d\n",ddc::Available()?L"dxva2 loaded":L"dxva2 missing",ddcCount);
     for(int i=0;i<ddcCount;i++)fwprintf(f,L"Monitor %d \"%ls\": %lu%% (range %lu..%lu)\n",i+1,monitors[i].desc,(unsigned long)monitors[i].current,(unsigned long)monitors[i].min,(unsigned long)monitors[i].max);
@@ -3827,6 +4374,12 @@ static int Diagnose() {
     else if(acrylicLiveEnabled)wcscpy(acrylicText2,L"live (refreshes while open; excluded from screenshots)");
     else wcscpy(acrylicText2,L"on (snapshot at open; screenshots work)");
     fwprintf(f,L"Full-screen protection active now: %ls\nAutostart: %ls\nIdle threshold: %u minutes\nDisplays off: %ls\nLive acrylic: %ls\nTray icon design: %d; theme variant: %ls; icon file: %ls; icon size: %d px\n",Fullscreen()?L"yes":L"no",Autostart()?L"on":L"off",idleMs/60000,offText,acrylicText2,iconDesign,light?L"onlight":L"ondark",iconOk?L"present":L"MISSING",px);
+    const int tbDpi=TaskbarDpi();
+    fwprintf(f,L"DPI awareness: %ls\nTaskbar DPI: %d (%d%%)\n",DescribeDpiAwareness(),tbDpi,MulDiv(tbDpi,100,96));
+    {
+        DiagMonitorCtx mctx={f,0};
+        EnumDisplayMonitors(nullptr,nullptr,DiagnoseMonitorProc,(LPARAM)&mctx);
+    }
     if(iconDesign==kDescentDesign){
         LASTINPUTINFO input={sizeof(input),0};
         DWORD idle=GetLastInputInfo(&input)?GetTickCount()-input.dwTime:0;
@@ -3837,12 +4390,17 @@ static int Diagnose() {
 }
 // The process must declare real DPI awareness before any window or DC exists, otherwise Windows
 // virtualizes it at 96 DPI and the taskbar gets a 16 px icon that DWM stretches 1.5x (blurry).
-// PMv2 via GetProcAddress (Win10 1703+), system-aware fallback for anything older.
+// An embedded RT_MANIFEST (tools\set-app-manifest.ps1) locks PerMonitorV2 at process creation;
+// this runtime call remains as fallback for builds run without the manifest step.
 typedef BOOL(WINAPI* SetDpiAwarenessContextFn)(void*);
 static void DeclareDpiAwareness() {
     HMODULE user=GetModuleHandleW(L"user32.dll");
     SetDpiAwarenessContextFn setContext=user?(SetDpiAwarenessContextFn)GetProcAddress(user,"SetProcessDpiAwarenessContext"):nullptr;
-    if(!setContext||!setContext((void*)-4))SetProcessDPIAware(); // -4 = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    if(setContext){
+        if(setContext((void*)-4))return; // -4 = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        if(GetLastError()==ERROR_ACCESS_DENIED)return; // already locked by RT_MANIFEST
+    }
+    SetProcessDPIAware();
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,wchar_t* command,int) {
     HDESK desk=OpenDesktopW(L"Default",0,FALSE,GENERIC_ALL);
@@ -3890,6 +4448,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,wchar_t* command,int) {
     if(wcsstr(command,L"--enable"))enabled=true;
     protectMedia=loaded.protectMedia;
     protectSound=loaded.protectSound;
+    protectVoice=loaded.protectVoice;
     protectFullscreen=loaded.protectFullscreen;
     LoadStats();
     // Heal a non-canonical settings.ini - a UTF-8 BOM, more than one [Settings] section, LF
@@ -3903,6 +4462,12 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,wchar_t* command,int) {
     if(!window){CloseHandle(single);RoUninitialize();return 2;}
     LoadIcons(); // File-based themed icons; falls back to the procedural design if the files are absent.
     AddTray();WTSRegisterSessionNotification(window,NOTIFY_FOR_THIS_SESSION);
+    HPOWERNOTIFY hPwrConsole=RegisterPowerSettingNotification(window,&kGuidConsoleDisplayState,DEVICE_NOTIFY_WINDOW_HANDLE);
+    HPOWERNOTIFY hPwrMonitor=RegisterPowerSettingNotification(window,&kGuidMonitorPowerOn,DEVICE_NOTIFY_WINDOW_HANDLE);
+    HPOWERNOTIFY hPwrSession=RegisterPowerSettingNotification(window,&kGuidSessionDisplayStatus,DEVICE_NOTIFY_WINDOW_HANDLE);
+    wchar_t pwrRegMsg[128];
+    swprintf(pwrRegMsg,128,L"App started; Power notifications registered: console=%p monitor=%p session=%p",hPwrConsole,hPwrMonitor,hPwrSession);
+    LogPower(L"STARTUP",pwrRegMsg);
     // Crash/kill recovery: a dimmed process that died left its saved levels on disk. Either
     // mechanism's file is enough - Restore() reapplies whichever was written.
     bool recovered=LoadBrightness();
@@ -3923,6 +4488,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,wchar_t* command,int) {
     // notification on top of the panel in every screenshot the user takes of it.
     if(!wcsstr(command,L"--autostart")&&!settingsPresent)Balloon(L"Idle Dimmer is in your tray",L"Click the tray icon to set the idle time, media and full-screen protection, tray icon design, Start with Windows, or Quit.");
     MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
+    if(hPwrConsole)UnregisterPowerSettingNotification(hPwrConsole);
+    if(hPwrMonitor)UnregisterPowerSettingNotification(hPwrMonitor);
+    if(hPwrSession)UnregisterPowerSettingNotification(hPwrSession);
+    LogPower(L"SHUTDOWN",L"App stopped");
     media.reset();
     mediaOperation.reset();
     DropDescentIcon();DestroyIcon(iconOn);DestroyIcon(iconOff);DestroyIcon(iconDim);ReleaseMutex(single);CloseHandle(single);RoUninitialize();return 0;

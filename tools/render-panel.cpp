@@ -184,7 +184,7 @@ int main(int argc, char** argv) {
     // disabled one, in both themes, plus dynamic 2-row reflow (5 and 6 buttons).
     struct Case { const char* name; PanelState s; };
     PanelState base = {};
-    base.dark = true; base.enabled = true; base.mediaGuard = true;
+    base.dark = true; base.enabled = true; base.mediaGuard = true; base.soundGuard = true; base.voiceGuard = true;
     base.fullscreenGuard = true; base.autostart = true; base.minutes = 2; base.idleSec = 47; base.design = 3;
     base.buttonCount = 4;
     if (argc > 3) {
@@ -210,10 +210,10 @@ int main(int argc, char** argv) {
     cases[1] = { "dimmed",     [&] { PanelState s = base; s.dimmed = true; s.enabled = true; return s; }() };
     cases[2] = { "guards off", [&] { PanelState s = base; s.mediaGuard = false; s.fullscreenGuard = false; return s; }() };
     cases[3] = { "disabled",   [&] { PanelState s = base; s.enabled = false; return s; }() };
-    cases[4] = { "light",      [&] { PanelState s = base; s.dark = false; return s; }() };
-    cases[5] = { "light dim",  [&] { PanelState s = base; s.dark = false; s.dimmed = true; return s; }() };
+    cases[4] = { "light",      [&] { PanelState s = base; s.dark = false; s.accent = 0x445D82; s.accentHover = 0x2C3D61; return s; }() };
+    cases[5] = { "light dim",  [&] { PanelState s = base; s.dark = false; s.dimmed = true; s.accent = 0x445D82; s.accentHover = 0x2C3D61; return s; }() };
     cases[6] = { "5 buttons reflow", [&] { PanelState s = base; s.buttonCount = 5; s.minutes = 30; s.idleSec = 1740; return s; }() };
-    cases[7] = { "6 buttons reflow", [&] { PanelState s = base; s.buttonCount = 6; s.autostart = false; return s; }() };
+    cases[7] = { "7 buttons reflow", [&] { PanelState s = base; s.buttonCount = 7; s.autostart = false; return s; }() };
     // The card's populated state. The other eight all have hasDimHistory=false, so they render
     // the em dashes; without this cell the sheet would never show a single real counter and a
     // regression that emptied the card again would be invisible in the one visual check

@@ -72,6 +72,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
 $mainIco = Join-Path $PSScriptRoot 'icons\tray4-app-ondark.ico'
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\set-app-icon.ps1') -ExePath (Join-Path $PSScriptRoot 'IdleDimmer.exe') -IcoPath $mainIco
 if ($LASTEXITCODE -ne 0) { throw 'Application icon embedding failed' }
+# Embed the PerMonitorV2 DPI awareness manifest (RT_MANIFEST, ID 1) so Windows locks the process
+# to Per-Monitor v2 at creation, before wWinMain or SetThreadDesktop runs.
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\set-app-manifest.ps1') -ExePath (Join-Path $PSScriptRoot 'IdleDimmer.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Application manifest embedding failed' }
 # Regenerate themed tray icons when the SVG artwork changed (needs Edge; failures keep existing .ico files).
 $iconDir = Join-Path $PSScriptRoot 'icons'
 $svg = Get-ChildItem $iconDir -Filter '*.svg' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1

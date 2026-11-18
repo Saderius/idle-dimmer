@@ -44,6 +44,8 @@ brightness-recovery.bin
 stats.bin
 *.log
 *.dmp
+*.bmp
+/scratch/
 
 # ---------------------------------------------------------------------------
 # Local secrets and signing material (safe templates can still be committed)

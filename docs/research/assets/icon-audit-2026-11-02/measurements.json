@@ -1,0 +1,4959 @@
+{
+  "panel": [
+    {
+      "asset": "apps",
+      "stroke": "1.5",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 1464.365,
+      "fractional_pixels": 562,
+      "alpha_levels": 188,
+      "bbox": [
+        7,
+        7,
+        73,
+        73
+      ]
+    },
+    {
+      "asset": "clock",
+      "stroke": "1.0",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 905.314,
+      "fractional_pixels": 481,
+      "alpha_levels": 197,
+      "bbox": [
+        8,
+        8,
+        72,
+        72
+      ]
+    },
+    {
+      "asset": "dimming",
+      "stroke": "1.0",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 724.471,
+      "fractional_pixels": 399,
+      "alpha_levels": 171,
+      "bbox": [
+        15,
+        5,
+        65,
+        75
+      ]
+    },
+    {
+      "asset": "dimmingFilled",
+      "stroke": "1.0",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 1388.545,
+      "fractional_pixels": 483,
+      "alpha_levels": 187,
+      "bbox": [
+        15,
+        5,
+        65,
+        75
+      ]
+    },
+    {
+      "asset": "dimnow",
+      "stroke": "1.5",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 1098.192,
+      "fractional_pixels": 387,
+      "alpha_levels": 187,
+      "bbox": [
+        10,
+        4,
+        70,
+        68
+      ]
+    },
+    {
+      "asset": "display",
+      "stroke": "1.0",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 1172.894,
+      "fractional_pixels": 566,
+      "alpha_levels": 147,
+      "bbox": [
+        8,
+        11,
+        72,
+        68
+      ]
+    },
+    {
+      "asset": "exit",
+      "stroke": "1.5",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 1000.682,
+      "fractional_pixels": 105,
+      "alpha_levels": 33,
+      "bbox": [
+        9,
+        9,
+        71,
+        71
+      ]
+    },
+    {
+      "asset": "folder",
+      "stroke": "1.5",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 1157.204,
+      "fractional_pixels": 244,
+      "alpha_levels": 90,
+      "bbox": [
+        7,
+        15,
+        73,
+        67
+      ]
+    },
+    {
+      "asset": "full",
+      "stroke": "1.0",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 556.314,
+      "fractional_pixels": 308,
+      "alpha_levels": 27,
+      "bbox": [
+        11,
+        12,
+        69,
+        68
+      ]
+    },
+    {
+      "asset": "gear",
+      "stroke": "1.5",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 1056.184,
+      "fractional_pixels": 380,
+      "alpha_levels": 151,
+      "bbox": [
+        5,
+        5,
+        75,
+        75
+      ]
+    },
+    {
+      "asset": "media",
+      "stroke": "1.0",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 472.251,
+      "fractional_pixels": 24,
+      "alpha_levels": 4,
+      "bbox": [
+        26,
+        10,
+        54,
+        70
+      ]
+    },
+    {
+      "asset": "power",
+      "stroke": "1.0",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 554.361,
+      "fractional_pixels": 253,
+      "alpha_levels": 139,
+      "bbox": [
+        15,
+        10,
+        65,
+        63
+      ]
+    },
+    {
+      "asset": "sound",
+      "stroke": "1.0",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 772.294,
+      "fractional_pixels": 432,
+      "alpha_levels": 153,
+      "bbox": [
+        12,
+        15,
+        72,
+        65
+      ]
+    },
+    {
+      "asset": "sun",
+      "stroke": "1.5",
+      "embedded_matches_png": true,
+      "width": 80,
+      "height": 80,
+      "ink_area": 1278.525,
+      "fractional_pixels": 289,
+      "alpha_levels": 151,
+      "bbox": [
+        5,
+        3,
+        75,
+        74
+      ]
+    }
+  ],
+  "tray": [
+    {
+      "asset": "tray1-ondark-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 70.341,
+          "fractional_pixels": 60,
+          "alpha_levels": 32,
+          "bbox": [
+            3,
+            0,
+            13,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 109.255,
+          "fractional_pixels": 70,
+          "alpha_levels": 38,
+          "bbox": [
+            4,
+            1,
+            16,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 157.184,
+          "fractional_pixels": 94,
+          "alpha_levels": 46,
+          "bbox": [
+            5,
+            1,
+            19,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 213.518,
+          "fractional_pixels": 118,
+          "alpha_levels": 60,
+          "bbox": [
+            6,
+            1,
+            22,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 279.216,
+          "fractional_pixels": 138,
+          "alpha_levels": 66,
+          "bbox": [
+            7,
+            1,
+            25,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 353.404,
+          "fractional_pixels": 135,
+          "alpha_levels": 68,
+          "bbox": [
+            8,
+            2,
+            28,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 435.788,
+          "fractional_pixels": 154,
+          "alpha_levels": 79,
+          "bbox": [
+            9,
+            2,
+            31,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 627.961,
+          "fractional_pixels": 205,
+          "alpha_levels": 101,
+          "bbox": [
+            10,
+            2,
+            38,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray1-ondark-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 42.698,
+          "fractional_pixels": 79,
+          "alpha_levels": 42,
+          "bbox": [
+            3,
+            0,
+            13,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 64.784,
+          "fractional_pixels": 92,
+          "alpha_levels": 47,
+          "bbox": [
+            4,
+            1,
+            16,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 90.98,
+          "fractional_pixels": 118,
+          "alpha_levels": 61,
+          "bbox": [
+            5,
+            1,
+            19,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 122.639,
+          "fractional_pixels": 162,
+          "alpha_levels": 82,
+          "bbox": [
+            6,
+            1,
+            22,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 160.196,
+          "fractional_pixels": 184,
+          "alpha_levels": 80,
+          "bbox": [
+            7,
+            1,
+            25,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 202.361,
+          "fractional_pixels": 191,
+          "alpha_levels": 97,
+          "bbox": [
+            8,
+            2,
+            28,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 249.424,
+          "fractional_pixels": 216,
+          "alpha_levels": 95,
+          "bbox": [
+            9,
+            2,
+            31,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 359.561,
+          "fractional_pixels": 265,
+          "alpha_levels": 122,
+          "bbox": [
+            10,
+            2,
+            38,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray1-ondark-on.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 42.698,
+          "fractional_pixels": 79,
+          "alpha_levels": 42,
+          "bbox": [
+            3,
+            0,
+            13,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 64.784,
+          "fractional_pixels": 92,
+          "alpha_levels": 47,
+          "bbox": [
+            4,
+            1,
+            16,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 90.98,
+          "fractional_pixels": 118,
+          "alpha_levels": 61,
+          "bbox": [
+            5,
+            1,
+            19,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 122.639,
+          "fractional_pixels": 162,
+          "alpha_levels": 82,
+          "bbox": [
+            6,
+            1,
+            22,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 160.196,
+          "fractional_pixels": 184,
+          "alpha_levels": 80,
+          "bbox": [
+            7,
+            1,
+            25,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 202.361,
+          "fractional_pixels": 191,
+          "alpha_levels": 97,
+          "bbox": [
+            8,
+            2,
+            28,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 249.424,
+          "fractional_pixels": 216,
+          "alpha_levels": 95,
+          "bbox": [
+            9,
+            2,
+            31,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 359.561,
+          "fractional_pixels": 265,
+          "alpha_levels": 122,
+          "bbox": [
+            10,
+            2,
+            38,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray1-onlight-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 70.341,
+          "fractional_pixels": 60,
+          "alpha_levels": 32,
+          "bbox": [
+            3,
+            0,
+            13,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 109.255,
+          "fractional_pixels": 70,
+          "alpha_levels": 38,
+          "bbox": [
+            4,
+            1,
+            16,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 157.184,
+          "fractional_pixels": 94,
+          "alpha_levels": 46,
+          "bbox": [
+            5,
+            1,
+            19,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 213.518,
+          "fractional_pixels": 118,
+          "alpha_levels": 60,
+          "bbox": [
+            6,
+            1,
+            22,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 279.216,
+          "fractional_pixels": 138,
+          "alpha_levels": 66,
+          "bbox": [
+            7,
+            1,
+            25,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 353.404,
+          "fractional_pixels": 135,
+          "alpha_levels": 68,
+          "bbox": [
+            8,
+            2,
+            28,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 435.788,
+          "fractional_pixels": 154,
+          "alpha_levels": 79,
+          "bbox": [
+            9,
+            2,
+            31,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 627.961,
+          "fractional_pixels": 205,
+          "alpha_levels": 101,
+          "bbox": [
+            10,
+            2,
+            38,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray1-onlight-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 42.698,
+          "fractional_pixels": 79,
+          "alpha_levels": 42,
+          "bbox": [
+            3,
+            0,
+            13,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 64.784,
+          "fractional_pixels": 92,
+          "alpha_levels": 47,
+          "bbox": [
+            4,
+            1,
+            16,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 90.98,
+          "fractional_pixels": 118,
+          "alpha_levels": 61,
+          "bbox": [
+            5,
+            1,
+            19,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 122.639,
+          "fractional_pixels": 162,
+          "alpha_levels": 82,
+          "bbox": [
+            6,
+            1,
+            22,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 160.196,
+          "fractional_pixels": 184,
+          "alpha_levels": 80,
+          "bbox": [
+            7,
+            1,
+            25,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 202.361,
+          "fractional_pixels": 191,
+          "alpha_levels": 97,
+          "bbox": [
+            8,
+            2,
+            28,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 249.424,
+          "fractional_pixels": 216,
+          "alpha_levels": 95,
+          "bbox": [
+            9,
+            2,
+            31,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 359.561,
+          "fractional_pixels": 265,
+          "alpha_levels": 122,
+          "bbox": [
+            10,
+            2,
+            38,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray1-onlight-on.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 42.698,
+          "fractional_pixels": 79,
+          "alpha_levels": 42,
+          "bbox": [
+            3,
+            0,
+            13,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 64.784,
+          "fractional_pixels": 92,
+          "alpha_levels": 47,
+          "bbox": [
+            4,
+            1,
+            16,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 90.98,
+          "fractional_pixels": 118,
+          "alpha_levels": 61,
+          "bbox": [
+            5,
+            1,
+            19,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 122.639,
+          "fractional_pixels": 162,
+          "alpha_levels": 82,
+          "bbox": [
+            6,
+            1,
+            22,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 160.196,
+          "fractional_pixels": 184,
+          "alpha_levels": 80,
+          "bbox": [
+            7,
+            1,
+            25,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 202.361,
+          "fractional_pixels": 191,
+          "alpha_levels": 97,
+          "bbox": [
+            8,
+            2,
+            28,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 249.424,
+          "fractional_pixels": 216,
+          "alpha_levels": 95,
+          "bbox": [
+            9,
+            2,
+            31,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 359.561,
+          "fractional_pixels": 265,
+          "alpha_levels": 122,
+          "bbox": [
+            10,
+            2,
+            38,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray2-ondark-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 55.553,
+          "fractional_pixels": 93,
+          "alpha_levels": 73,
+          "bbox": [
+            1,
+            0,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 86.153,
+          "fractional_pixels": 118,
+          "alpha_levels": 87,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 122.102,
+          "fractional_pixels": 153,
+          "alpha_levels": 91,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 165.996,
+          "fractional_pixels": 175,
+          "alpha_levels": 95,
+          "bbox": [
+            2,
+            1,
+            26,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 214.812,
+          "fractional_pixels": 188,
+          "alpha_levels": 114,
+          "bbox": [
+            2,
+            1,
+            30,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 272.278,
+          "fractional_pixels": 205,
+          "alpha_levels": 126,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 336.722,
+          "fractional_pixels": 233,
+          "alpha_levels": 140,
+          "bbox": [
+            3,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 484.6,
+          "fractional_pixels": 275,
+          "alpha_levels": 138,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray2-ondark-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 50.102,
+          "fractional_pixels": 102,
+          "alpha_levels": 73,
+          "bbox": [
+            1,
+            0,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 77.471,
+          "fractional_pixels": 125,
+          "alpha_levels": 86,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 108.914,
+          "fractional_pixels": 167,
+          "alpha_levels": 97,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 147.631,
+          "fractional_pixels": 190,
+          "alpha_levels": 102,
+          "bbox": [
+            2,
+            1,
+            26,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 190.435,
+          "fractional_pixels": 200,
+          "alpha_levels": 128,
+          "bbox": [
+            2,
+            1,
+            30,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 241.31,
+          "fractional_pixels": 233,
+          "alpha_levels": 136,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 298.933,
+          "fractional_pixels": 271,
+          "alpha_levels": 148,
+          "bbox": [
+            3,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 429.949,
+          "fractional_pixels": 311,
+          "alpha_levels": 145,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray2-ondark-on.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 50.102,
+          "fractional_pixels": 102,
+          "alpha_levels": 73,
+          "bbox": [
+            1,
+            0,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 77.471,
+          "fractional_pixels": 125,
+          "alpha_levels": 86,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 108.914,
+          "fractional_pixels": 167,
+          "alpha_levels": 97,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 147.631,
+          "fractional_pixels": 190,
+          "alpha_levels": 102,
+          "bbox": [
+            2,
+            1,
+            26,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 190.435,
+          "fractional_pixels": 200,
+          "alpha_levels": 128,
+          "bbox": [
+            2,
+            1,
+            30,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 241.31,
+          "fractional_pixels": 233,
+          "alpha_levels": 136,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 298.933,
+          "fractional_pixels": 271,
+          "alpha_levels": 148,
+          "bbox": [
+            3,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 429.949,
+          "fractional_pixels": 311,
+          "alpha_levels": 145,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray2-onlight-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 55.553,
+          "fractional_pixels": 93,
+          "alpha_levels": 73,
+          "bbox": [
+            1,
+            0,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 86.153,
+          "fractional_pixels": 118,
+          "alpha_levels": 87,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 122.102,
+          "fractional_pixels": 153,
+          "alpha_levels": 91,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 165.996,
+          "fractional_pixels": 175,
+          "alpha_levels": 95,
+          "bbox": [
+            2,
+            1,
+            26,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 214.812,
+          "fractional_pixels": 188,
+          "alpha_levels": 114,
+          "bbox": [
+            2,
+            1,
+            30,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 272.278,
+          "fractional_pixels": 205,
+          "alpha_levels": 126,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 336.722,
+          "fractional_pixels": 233,
+          "alpha_levels": 140,
+          "bbox": [
+            3,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 484.6,
+          "fractional_pixels": 275,
+          "alpha_levels": 138,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray2-onlight-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 50.102,
+          "fractional_pixels": 102,
+          "alpha_levels": 73,
+          "bbox": [
+            1,
+            0,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 77.471,
+          "fractional_pixels": 125,
+          "alpha_levels": 86,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 108.914,
+          "fractional_pixels": 167,
+          "alpha_levels": 97,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 147.631,
+          "fractional_pixels": 190,
+          "alpha_levels": 102,
+          "bbox": [
+            2,
+            1,
+            26,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 190.435,
+          "fractional_pixels": 200,
+          "alpha_levels": 128,
+          "bbox": [
+            2,
+            1,
+            30,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 241.31,
+          "fractional_pixels": 233,
+          "alpha_levels": 136,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 298.933,
+          "fractional_pixels": 271,
+          "alpha_levels": 148,
+          "bbox": [
+            3,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 429.949,
+          "fractional_pixels": 311,
+          "alpha_levels": 145,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray2-onlight-on.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 50.102,
+          "fractional_pixels": 102,
+          "alpha_levels": 73,
+          "bbox": [
+            1,
+            0,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 77.471,
+          "fractional_pixels": 125,
+          "alpha_levels": 86,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 108.914,
+          "fractional_pixels": 167,
+          "alpha_levels": 97,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 147.631,
+          "fractional_pixels": 190,
+          "alpha_levels": 102,
+          "bbox": [
+            2,
+            1,
+            26,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 190.435,
+          "fractional_pixels": 200,
+          "alpha_levels": 128,
+          "bbox": [
+            2,
+            1,
+            30,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 241.31,
+          "fractional_pixels": 233,
+          "alpha_levels": 136,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 298.933,
+          "fractional_pixels": 271,
+          "alpha_levels": 148,
+          "bbox": [
+            3,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 429.949,
+          "fractional_pixels": 311,
+          "alpha_levels": 145,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray3-ondark-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 59.969,
+          "fractional_pixels": 83,
+          "alpha_levels": 62,
+          "bbox": [
+            1,
+            0,
+            16,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 92.255,
+          "fractional_pixels": 97,
+          "alpha_levels": 73,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 131.184,
+          "fractional_pixels": 122,
+          "alpha_levels": 89,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 176.584,
+          "fractional_pixels": 152,
+          "alpha_levels": 89,
+          "bbox": [
+            1,
+            1,
+            27,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 230.533,
+          "fractional_pixels": 201,
+          "alpha_levels": 99,
+          "bbox": [
+            2,
+            1,
+            31,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 291.51,
+          "fractional_pixels": 221,
+          "alpha_levels": 118,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 359.808,
+          "fractional_pixels": 214,
+          "alpha_levels": 122,
+          "bbox": [
+            2,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 518.11,
+          "fractional_pixels": 252,
+          "alpha_levels": 118,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray3-ondark-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 53.843,
+          "fractional_pixels": 95,
+          "alpha_levels": 74,
+          "bbox": [
+            1,
+            0,
+            16,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 81.631,
+          "fractional_pixels": 111,
+          "alpha_levels": 83,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 114.945,
+          "fractional_pixels": 142,
+          "alpha_levels": 96,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 153.812,
+          "fractional_pixels": 176,
+          "alpha_levels": 99,
+          "bbox": [
+            1,
+            1,
+            27,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 200.725,
+          "fractional_pixels": 228,
+          "alpha_levels": 107,
+          "bbox": [
+            2,
+            1,
+            31,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 254.008,
+          "fractional_pixels": 252,
+          "alpha_levels": 132,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 313.275,
+          "fractional_pixels": 247,
+          "alpha_levels": 131,
+          "bbox": [
+            2,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 451.773,
+          "fractional_pixels": 307,
+          "alpha_levels": 130,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray3-ondark-on.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 53.843,
+          "fractional_pixels": 95,
+          "alpha_levels": 74,
+          "bbox": [
+            1,
+            0,
+            16,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 81.631,
+          "fractional_pixels": 111,
+          "alpha_levels": 83,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 114.945,
+          "fractional_pixels": 142,
+          "alpha_levels": 96,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 153.812,
+          "fractional_pixels": 176,
+          "alpha_levels": 99,
+          "bbox": [
+            1,
+            1,
+            27,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 200.725,
+          "fractional_pixels": 228,
+          "alpha_levels": 107,
+          "bbox": [
+            2,
+            1,
+            31,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 254.008,
+          "fractional_pixels": 252,
+          "alpha_levels": 132,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 313.275,
+          "fractional_pixels": 247,
+          "alpha_levels": 131,
+          "bbox": [
+            2,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 451.773,
+          "fractional_pixels": 307,
+          "alpha_levels": 130,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray3-onlight-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 59.969,
+          "fractional_pixels": 83,
+          "alpha_levels": 62,
+          "bbox": [
+            1,
+            0,
+            16,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 92.255,
+          "fractional_pixels": 97,
+          "alpha_levels": 73,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 131.184,
+          "fractional_pixels": 122,
+          "alpha_levels": 89,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 176.584,
+          "fractional_pixels": 152,
+          "alpha_levels": 89,
+          "bbox": [
+            1,
+            1,
+            27,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 230.533,
+          "fractional_pixels": 201,
+          "alpha_levels": 99,
+          "bbox": [
+            2,
+            1,
+            31,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 291.51,
+          "fractional_pixels": 221,
+          "alpha_levels": 118,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 359.808,
+          "fractional_pixels": 214,
+          "alpha_levels": 122,
+          "bbox": [
+            2,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 518.11,
+          "fractional_pixels": 252,
+          "alpha_levels": 118,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray3-onlight-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 53.843,
+          "fractional_pixels": 95,
+          "alpha_levels": 74,
+          "bbox": [
+            1,
+            0,
+            16,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 81.631,
+          "fractional_pixels": 111,
+          "alpha_levels": 83,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 114.945,
+          "fractional_pixels": 142,
+          "alpha_levels": 96,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 153.812,
+          "fractional_pixels": 176,
+          "alpha_levels": 99,
+          "bbox": [
+            1,
+            1,
+            27,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 200.725,
+          "fractional_pixels": 228,
+          "alpha_levels": 107,
+          "bbox": [
+            2,
+            1,
+            31,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 254.008,
+          "fractional_pixels": 252,
+          "alpha_levels": 132,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 313.275,
+          "fractional_pixels": 247,
+          "alpha_levels": 131,
+          "bbox": [
+            2,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 451.773,
+          "fractional_pixels": 307,
+          "alpha_levels": 130,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray3-onlight-on.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 53.843,
+          "fractional_pixels": 95,
+          "alpha_levels": 74,
+          "bbox": [
+            1,
+            0,
+            16,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 81.631,
+          "fractional_pixels": 111,
+          "alpha_levels": 83,
+          "bbox": [
+            1,
+            1,
+            19,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 114.945,
+          "fractional_pixels": 142,
+          "alpha_levels": 96,
+          "bbox": [
+            1,
+            1,
+            23,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 153.812,
+          "fractional_pixels": 176,
+          "alpha_levels": 99,
+          "bbox": [
+            1,
+            1,
+            27,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 200.725,
+          "fractional_pixels": 228,
+          "alpha_levels": 107,
+          "bbox": [
+            2,
+            1,
+            31,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 254.008,
+          "fractional_pixels": 252,
+          "alpha_levels": 132,
+          "bbox": [
+            2,
+            2,
+            34,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 313.275,
+          "fractional_pixels": 247,
+          "alpha_levels": 131,
+          "bbox": [
+            2,
+            2,
+            38,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 451.773,
+          "fractional_pixels": 307,
+          "alpha_levels": 130,
+          "bbox": [
+            3,
+            2,
+            45,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray4-app-ondark.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 45.22,
+          "fractional_pixels": 96,
+          "alpha_levels": 47,
+          "bbox": [
+            2,
+            0,
+            14,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 69.318,
+          "fractional_pixels": 92,
+          "alpha_levels": 48,
+          "bbox": [
+            3,
+            1,
+            17,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 97.231,
+          "fractional_pixels": 116,
+          "alpha_levels": 62,
+          "bbox": [
+            4,
+            1,
+            20,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 131.4,
+          "fractional_pixels": 134,
+          "alpha_levels": 66,
+          "bbox": [
+            5,
+            1,
+            23,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 172.196,
+          "fractional_pixels": 178,
+          "alpha_levels": 82,
+          "bbox": [
+            5,
+            1,
+            27,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 216.345,
+          "fractional_pixels": 220,
+          "alpha_levels": 96,
+          "bbox": [
+            6,
+            2,
+            30,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 267.996,
+          "fractional_pixels": 208,
+          "alpha_levels": 95,
+          "bbox": [
+            7,
+            2,
+            33,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 386.145,
+          "fractional_pixels": 249,
+          "alpha_levels": 111,
+          "bbox": [
+            8,
+            2,
+            40,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray4-app-onlight.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 45.22,
+          "fractional_pixels": 96,
+          "alpha_levels": 47,
+          "bbox": [
+            2,
+            0,
+            14,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 69.318,
+          "fractional_pixels": 92,
+          "alpha_levels": 48,
+          "bbox": [
+            3,
+            1,
+            17,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 97.231,
+          "fractional_pixels": 116,
+          "alpha_levels": 62,
+          "bbox": [
+            4,
+            1,
+            20,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 131.4,
+          "fractional_pixels": 134,
+          "alpha_levels": 66,
+          "bbox": [
+            5,
+            1,
+            23,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 172.196,
+          "fractional_pixels": 178,
+          "alpha_levels": 82,
+          "bbox": [
+            5,
+            1,
+            27,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 216.345,
+          "fractional_pixels": 220,
+          "alpha_levels": 96,
+          "bbox": [
+            6,
+            2,
+            30,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 267.996,
+          "fractional_pixels": 208,
+          "alpha_levels": 95,
+          "bbox": [
+            7,
+            2,
+            33,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 386.145,
+          "fractional_pixels": 249,
+          "alpha_levels": 111,
+          "bbox": [
+            8,
+            2,
+            40,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray4-ondark-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 69.482,
+          "fractional_pixels": 112,
+          "alpha_levels": 57,
+          "bbox": [
+            2,
+            0,
+            14,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 107.82,
+          "fractional_pixels": 116,
+          "alpha_levels": 59,
+          "bbox": [
+            3,
+            1,
+            17,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 153.133,
+          "fractional_pixels": 144,
+          "alpha_levels": 68,
+          "bbox": [
+            4,
+            1,
+            20,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 209.529,
+          "fractional_pixels": 166,
+          "alpha_levels": 85,
+          "bbox": [
+            5,
+            1,
+            23,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 275.565,
+          "fractional_pixels": 220,
+          "alpha_levels": 109,
+          "bbox": [
+            5,
+            1,
+            27,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 348.396,
+          "fractional_pixels": 252,
+          "alpha_levels": 102,
+          "bbox": [
+            6,
+            2,
+            30,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 432.129,
+          "fractional_pixels": 263,
+          "alpha_levels": 122,
+          "bbox": [
+            7,
+            2,
+            33,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 622.698,
+          "fractional_pixels": 311,
+          "alpha_levels": 135,
+          "bbox": [
+            8,
+            2,
+            40,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray4-ondark-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 45.22,
+          "fractional_pixels": 96,
+          "alpha_levels": 47,
+          "bbox": [
+            2,
+            0,
+            14,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 69.318,
+          "fractional_pixels": 92,
+          "alpha_levels": 48,
+          "bbox": [
+            3,
+            1,
+            17,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 97.231,
+          "fractional_pixels": 116,
+          "alpha_levels": 62,
+          "bbox": [
+            4,
+            1,
+            20,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 131.4,
+          "fractional_pixels": 134,
+          "alpha_levels": 66,
+          "bbox": [
+            5,
+            1,
+            23,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 172.196,
+          "fractional_pixels": 178,
+          "alpha_levels": 82,
+          "bbox": [
+            5,
+            1,
+            27,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 216.345,
+          "fractional_pixels": 220,
+          "alpha_levels": 96,
+          "bbox": [
+            6,
+            2,
+            30,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 267.996,
+          "fractional_pixels": 208,
+          "alpha_levels": 95,
+          "bbox": [
+            7,
+            2,
+            33,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 386.145,
+          "fractional_pixels": 249,
+          "alpha_levels": 111,
+          "bbox": [
+            8,
+            2,
+            40,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray4-ondark-on.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 69.482,
+          "fractional_pixels": 112,
+          "alpha_levels": 57,
+          "bbox": [
+            2,
+            0,
+            14,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 107.82,
+          "fractional_pixels": 116,
+          "alpha_levels": 59,
+          "bbox": [
+            3,
+            1,
+            17,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 153.133,
+          "fractional_pixels": 144,
+          "alpha_levels": 68,
+          "bbox": [
+            4,
+            1,
+            20,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 209.529,
+          "fractional_pixels": 166,
+          "alpha_levels": 85,
+          "bbox": [
+            5,
+            1,
+            23,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 275.565,
+          "fractional_pixels": 220,
+          "alpha_levels": 109,
+          "bbox": [
+            5,
+            1,
+            27,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 348.396,
+          "fractional_pixels": 252,
+          "alpha_levels": 102,
+          "bbox": [
+            6,
+            2,
+            30,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 432.129,
+          "fractional_pixels": 263,
+          "alpha_levels": 122,
+          "bbox": [
+            7,
+            2,
+            33,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 622.698,
+          "fractional_pixels": 311,
+          "alpha_levels": 135,
+          "bbox": [
+            8,
+            2,
+            40,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray4-onlight-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 69.482,
+          "fractional_pixels": 112,
+          "alpha_levels": 57,
+          "bbox": [
+            2,
+            0,
+            14,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 107.82,
+          "fractional_pixels": 116,
+          "alpha_levels": 59,
+          "bbox": [
+            3,
+            1,
+            17,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 153.133,
+          "fractional_pixels": 144,
+          "alpha_levels": 68,
+          "bbox": [
+            4,
+            1,
+            20,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 209.529,
+          "fractional_pixels": 166,
+          "alpha_levels": 85,
+          "bbox": [
+            5,
+            1,
+            23,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 275.565,
+          "fractional_pixels": 220,
+          "alpha_levels": 109,
+          "bbox": [
+            5,
+            1,
+            27,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 348.396,
+          "fractional_pixels": 252,
+          "alpha_levels": 102,
+          "bbox": [
+            6,
+            2,
+            30,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 432.129,
+          "fractional_pixels": 263,
+          "alpha_levels": 122,
+          "bbox": [
+            7,
+            2,
+            33,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 622.698,
+          "fractional_pixels": 311,
+          "alpha_levels": 135,
+          "bbox": [
+            8,
+            2,
+            40,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray4-onlight-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 45.22,
+          "fractional_pixels": 96,
+          "alpha_levels": 47,
+          "bbox": [
+            2,
+            0,
+            14,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 69.318,
+          "fractional_pixels": 92,
+          "alpha_levels": 48,
+          "bbox": [
+            3,
+            1,
+            17,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 97.231,
+          "fractional_pixels": 116,
+          "alpha_levels": 62,
+          "bbox": [
+            4,
+            1,
+            20,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 131.4,
+          "fractional_pixels": 134,
+          "alpha_levels": 66,
+          "bbox": [
+            5,
+            1,
+            23,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 172.196,
+          "fractional_pixels": 178,
+          "alpha_levels": 82,
+          "bbox": [
+            5,
+            1,
+            27,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 216.345,
+          "fractional_pixels": 220,
+          "alpha_levels": 96,
+          "bbox": [
+            6,
+            2,
+            30,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 267.996,
+          "fractional_pixels": 208,
+          "alpha_levels": 95,
+          "bbox": [
+            7,
+            2,
+            33,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 386.145,
+          "fractional_pixels": 249,
+          "alpha_levels": 111,
+          "bbox": [
+            8,
+            2,
+            40,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray4-onlight-on.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 69.482,
+          "fractional_pixels": 112,
+          "alpha_levels": 57,
+          "bbox": [
+            2,
+            0,
+            14,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 107.82,
+          "fractional_pixels": 116,
+          "alpha_levels": 59,
+          "bbox": [
+            3,
+            1,
+            17,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 153.133,
+          "fractional_pixels": 144,
+          "alpha_levels": 68,
+          "bbox": [
+            4,
+            1,
+            20,
+            23
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 209.529,
+          "fractional_pixels": 166,
+          "alpha_levels": 85,
+          "bbox": [
+            5,
+            1,
+            23,
+            27
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 275.565,
+          "fractional_pixels": 220,
+          "alpha_levels": 109,
+          "bbox": [
+            5,
+            1,
+            27,
+            31
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 348.396,
+          "fractional_pixels": 252,
+          "alpha_levels": 102,
+          "bbox": [
+            6,
+            2,
+            30,
+            34
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 432.129,
+          "fractional_pixels": 263,
+          "alpha_levels": 122,
+          "bbox": [
+            7,
+            2,
+            33,
+            38
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 622.698,
+          "fractional_pixels": 311,
+          "alpha_levels": 135,
+          "bbox": [
+            8,
+            2,
+            40,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-ondark-d0.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 32.463,
+          "fractional_pixels": 48,
+          "alpha_levels": 19,
+          "bbox": [
+            1,
+            1,
+            15,
+            11
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 50.141,
+          "fractional_pixels": 52,
+          "alpha_levels": 15,
+          "bbox": [
+            2,
+            1,
+            18,
+            13
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 70.412,
+          "fractional_pixels": 64,
+          "alpha_levels": 21,
+          "bbox": [
+            2,
+            2,
+            22,
+            16
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 95.467,
+          "fractional_pixels": 94,
+          "alpha_levels": 25,
+          "bbox": [
+            2,
+            2,
+            26,
+            19
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 125.812,
+          "fractional_pixels": 112,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            2,
+            29,
+            21
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 158.157,
+          "fractional_pixels": 128,
+          "alpha_levels": 40,
+          "bbox": [
+            3,
+            3,
+            33,
+            24
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 195.604,
+          "fractional_pixels": 106,
+          "alpha_levels": 34,
+          "bbox": [
+            4,
+            3,
+            36,
+            26
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 282.82,
+          "fractional_pixels": 126,
+          "alpha_levels": 37,
+          "bbox": [
+            5,
+            4,
+            43,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-ondark-d1.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 32.118,
+          "fractional_pixels": 48,
+          "alpha_levels": 20,
+          "bbox": [
+            1,
+            3,
+            15,
+            11
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 50.129,
+          "fractional_pixels": 54,
+          "alpha_levels": 16,
+          "bbox": [
+            2,
+            3,
+            18,
+            13
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 70.69,
+          "fractional_pixels": 70,
+          "alpha_levels": 23,
+          "bbox": [
+            2,
+            4,
+            22,
+            16
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 95.408,
+          "fractional_pixels": 94,
+          "alpha_levels": 26,
+          "bbox": [
+            2,
+            5,
+            26,
+            19
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 125.8,
+          "fractional_pixels": 112,
+          "alpha_levels": 27,
+          "bbox": [
+            3,
+            6,
+            29,
+            21
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 158.004,
+          "fractional_pixels": 124,
+          "alpha_levels": 32,
+          "bbox": [
+            3,
+            6,
+            33,
+            24
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 195.353,
+          "fractional_pixels": 108,
+          "alpha_levels": 31,
+          "bbox": [
+            4,
+            7,
+            36,
+            26
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 282.804,
+          "fractional_pixels": 128,
+          "alpha_levels": 43,
+          "bbox": [
+            5,
+            9,
+            43,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-ondark-d2.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 31.459,
+          "fractional_pixels": 42,
+          "alpha_levels": 18,
+          "bbox": [
+            1,
+            4,
+            15,
+            11
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 48.651,
+          "fractional_pixels": 42,
+          "alpha_levels": 14,
+          "bbox": [
+            2,
+            6,
+            18,
+            13
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 68.894,
+          "fractional_pixels": 54,
+          "alpha_levels": 19,
+          "bbox": [
+            2,
+            7,
+            22,
+            16
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 93.122,
+          "fractional_pixels": 86,
+          "alpha_levels": 25,
+          "bbox": [
+            2,
+            8,
+            26,
+            19
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 122.729,
+          "fractional_pixels": 90,
+          "alpha_levels": 32,
+          "bbox": [
+            3,
+            9,
+            29,
+            21
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 154.58,
+          "fractional_pixels": 112,
+          "alpha_levels": 34,
+          "bbox": [
+            3,
+            10,
+            33,
+            24
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 190.992,
+          "fractional_pixels": 92,
+          "alpha_levels": 32,
+          "bbox": [
+            4,
+            12,
+            36,
+            26
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 276.216,
+          "fractional_pixels": 118,
+          "alpha_levels": 40,
+          "bbox": [
+            5,
+            14,
+            43,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-ondark-d3.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 26.678,
+          "fractional_pixels": 34,
+          "alpha_levels": 17,
+          "bbox": [
+            1,
+            6,
+            15,
+            12
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 41.573,
+          "fractional_pixels": 34,
+          "alpha_levels": 11,
+          "bbox": [
+            2,
+            8,
+            18,
+            14
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 58.722,
+          "fractional_pixels": 50,
+          "alpha_levels": 22,
+          "bbox": [
+            2,
+            9,
+            22,
+            17
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 79.494,
+          "fractional_pixels": 68,
+          "alpha_levels": 26,
+          "bbox": [
+            2,
+            11,
+            26,
+            20
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 104.569,
+          "fractional_pixels": 80,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            13,
+            29,
+            23
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 131.643,
+          "fractional_pixels": 94,
+          "alpha_levels": 33,
+          "bbox": [
+            3,
+            14,
+            33,
+            25
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 162.812,
+          "fractional_pixels": 80,
+          "alpha_levels": 28,
+          "bbox": [
+            4,
+            16,
+            36,
+            28
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 235.333,
+          "fractional_pixels": 96,
+          "alpha_levels": 36,
+          "bbox": [
+            5,
+            19,
+            43,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-ondark-d4.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 26.988,
+          "fractional_pixels": 36,
+          "alpha_levels": 18,
+          "bbox": [
+            1,
+            8,
+            15,
+            13
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 41.831,
+          "fractional_pixels": 38,
+          "alpha_levels": 14,
+          "bbox": [
+            2,
+            10,
+            18,
+            17
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 59.153,
+          "fractional_pixels": 50,
+          "alpha_levels": 20,
+          "bbox": [
+            2,
+            12,
+            22,
+            20
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 80.184,
+          "fractional_pixels": 70,
+          "alpha_levels": 24,
+          "bbox": [
+            2,
+            14,
+            26,
+            23
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 105.271,
+          "fractional_pixels": 82,
+          "alpha_levels": 30,
+          "bbox": [
+            3,
+            16,
+            29,
+            26
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 132.682,
+          "fractional_pixels": 92,
+          "alpha_levels": 35,
+          "bbox": [
+            3,
+            18,
+            33,
+            29
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 163.776,
+          "fractional_pixels": 82,
+          "alpha_levels": 29,
+          "bbox": [
+            4,
+            20,
+            36,
+            33
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 236.996,
+          "fractional_pixels": 98,
+          "alpha_levels": 37,
+          "bbox": [
+            5,
+            24,
+            43,
+            39
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-ondark-d5.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 31.804,
+          "fractional_pixels": 46,
+          "alpha_levels": 21,
+          "bbox": [
+            1,
+            8,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 49.439,
+          "fractional_pixels": 46,
+          "alpha_levels": 18,
+          "bbox": [
+            2,
+            11,
+            18,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 69.882,
+          "fractional_pixels": 56,
+          "alpha_levels": 21,
+          "bbox": [
+            2,
+            13,
+            22,
+            22
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 94.8,
+          "fractional_pixels": 80,
+          "alpha_levels": 28,
+          "bbox": [
+            2,
+            15,
+            26,
+            26
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 124.745,
+          "fractional_pixels": 104,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            17,
+            29,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 156.925,
+          "fractional_pixels": 114,
+          "alpha_levels": 37,
+          "bbox": [
+            3,
+            20,
+            33,
+            33
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 194.184,
+          "fractional_pixels": 98,
+          "alpha_levels": 34,
+          "bbox": [
+            4,
+            22,
+            36,
+            37
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 280.898,
+          "fractional_pixels": 118,
+          "alpha_levels": 34,
+          "bbox": [
+            5,
+            26,
+            43,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-ondark-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 31.804,
+          "fractional_pixels": 46,
+          "alpha_levels": 21,
+          "bbox": [
+            1,
+            8,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 49.439,
+          "fractional_pixels": 46,
+          "alpha_levels": 18,
+          "bbox": [
+            2,
+            11,
+            18,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 69.882,
+          "fractional_pixels": 56,
+          "alpha_levels": 21,
+          "bbox": [
+            2,
+            13,
+            22,
+            22
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 94.8,
+          "fractional_pixels": 80,
+          "alpha_levels": 28,
+          "bbox": [
+            2,
+            15,
+            26,
+            26
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 124.745,
+          "fractional_pixels": 104,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            17,
+            29,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 156.925,
+          "fractional_pixels": 114,
+          "alpha_levels": 37,
+          "bbox": [
+            3,
+            20,
+            33,
+            33
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 194.184,
+          "fractional_pixels": 98,
+          "alpha_levels": 34,
+          "bbox": [
+            4,
+            22,
+            36,
+            37
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 280.898,
+          "fractional_pixels": 118,
+          "alpha_levels": 34,
+          "bbox": [
+            5,
+            26,
+            43,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-ondark-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 32.463,
+          "fractional_pixels": 48,
+          "alpha_levels": 19,
+          "bbox": [
+            1,
+            1,
+            15,
+            11
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 50.141,
+          "fractional_pixels": 52,
+          "alpha_levels": 15,
+          "bbox": [
+            2,
+            1,
+            18,
+            13
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 70.412,
+          "fractional_pixels": 64,
+          "alpha_levels": 21,
+          "bbox": [
+            2,
+            2,
+            22,
+            16
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 95.467,
+          "fractional_pixels": 94,
+          "alpha_levels": 25,
+          "bbox": [
+            2,
+            2,
+            26,
+            19
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 125.812,
+          "fractional_pixels": 112,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            2,
+            29,
+            21
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 158.157,
+          "fractional_pixels": 128,
+          "alpha_levels": 40,
+          "bbox": [
+            3,
+            3,
+            33,
+            24
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 195.604,
+          "fractional_pixels": 106,
+          "alpha_levels": 34,
+          "bbox": [
+            4,
+            3,
+            36,
+            26
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 282.82,
+          "fractional_pixels": 126,
+          "alpha_levels": 37,
+          "bbox": [
+            5,
+            4,
+            43,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-onlight-d0.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 32.463,
+          "fractional_pixels": 48,
+          "alpha_levels": 19,
+          "bbox": [
+            1,
+            1,
+            15,
+            11
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 50.141,
+          "fractional_pixels": 52,
+          "alpha_levels": 15,
+          "bbox": [
+            2,
+            1,
+            18,
+            13
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 70.412,
+          "fractional_pixels": 64,
+          "alpha_levels": 21,
+          "bbox": [
+            2,
+            2,
+            22,
+            16
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 95.467,
+          "fractional_pixels": 94,
+          "alpha_levels": 25,
+          "bbox": [
+            2,
+            2,
+            26,
+            19
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 125.812,
+          "fractional_pixels": 112,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            2,
+            29,
+            21
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 158.157,
+          "fractional_pixels": 128,
+          "alpha_levels": 40,
+          "bbox": [
+            3,
+            3,
+            33,
+            24
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 195.604,
+          "fractional_pixels": 106,
+          "alpha_levels": 34,
+          "bbox": [
+            4,
+            3,
+            36,
+            26
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 282.82,
+          "fractional_pixels": 126,
+          "alpha_levels": 37,
+          "bbox": [
+            5,
+            4,
+            43,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-onlight-d1.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 32.118,
+          "fractional_pixels": 48,
+          "alpha_levels": 20,
+          "bbox": [
+            1,
+            3,
+            15,
+            11
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 50.129,
+          "fractional_pixels": 54,
+          "alpha_levels": 16,
+          "bbox": [
+            2,
+            3,
+            18,
+            13
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 70.69,
+          "fractional_pixels": 70,
+          "alpha_levels": 23,
+          "bbox": [
+            2,
+            4,
+            22,
+            16
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 95.408,
+          "fractional_pixels": 94,
+          "alpha_levels": 26,
+          "bbox": [
+            2,
+            5,
+            26,
+            19
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 125.8,
+          "fractional_pixels": 112,
+          "alpha_levels": 27,
+          "bbox": [
+            3,
+            6,
+            29,
+            21
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 158.004,
+          "fractional_pixels": 124,
+          "alpha_levels": 32,
+          "bbox": [
+            3,
+            6,
+            33,
+            24
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 195.353,
+          "fractional_pixels": 108,
+          "alpha_levels": 31,
+          "bbox": [
+            4,
+            7,
+            36,
+            26
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 282.804,
+          "fractional_pixels": 128,
+          "alpha_levels": 43,
+          "bbox": [
+            5,
+            9,
+            43,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-onlight-d2.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 31.459,
+          "fractional_pixels": 42,
+          "alpha_levels": 18,
+          "bbox": [
+            1,
+            4,
+            15,
+            11
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 48.651,
+          "fractional_pixels": 42,
+          "alpha_levels": 14,
+          "bbox": [
+            2,
+            6,
+            18,
+            13
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 68.894,
+          "fractional_pixels": 54,
+          "alpha_levels": 19,
+          "bbox": [
+            2,
+            7,
+            22,
+            16
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 93.122,
+          "fractional_pixels": 86,
+          "alpha_levels": 25,
+          "bbox": [
+            2,
+            8,
+            26,
+            19
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 122.729,
+          "fractional_pixels": 90,
+          "alpha_levels": 32,
+          "bbox": [
+            3,
+            9,
+            29,
+            21
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 154.58,
+          "fractional_pixels": 112,
+          "alpha_levels": 34,
+          "bbox": [
+            3,
+            10,
+            33,
+            24
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 190.992,
+          "fractional_pixels": 92,
+          "alpha_levels": 32,
+          "bbox": [
+            4,
+            12,
+            36,
+            26
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 276.216,
+          "fractional_pixels": 118,
+          "alpha_levels": 40,
+          "bbox": [
+            5,
+            14,
+            43,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-onlight-d3.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 26.678,
+          "fractional_pixels": 34,
+          "alpha_levels": 17,
+          "bbox": [
+            1,
+            6,
+            15,
+            12
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 41.573,
+          "fractional_pixels": 34,
+          "alpha_levels": 11,
+          "bbox": [
+            2,
+            8,
+            18,
+            14
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 58.722,
+          "fractional_pixels": 50,
+          "alpha_levels": 22,
+          "bbox": [
+            2,
+            9,
+            22,
+            17
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 79.494,
+          "fractional_pixels": 68,
+          "alpha_levels": 26,
+          "bbox": [
+            2,
+            11,
+            26,
+            20
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 104.569,
+          "fractional_pixels": 80,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            13,
+            29,
+            23
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 131.643,
+          "fractional_pixels": 94,
+          "alpha_levels": 33,
+          "bbox": [
+            3,
+            14,
+            33,
+            25
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 162.812,
+          "fractional_pixels": 80,
+          "alpha_levels": 28,
+          "bbox": [
+            4,
+            16,
+            36,
+            28
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 235.333,
+          "fractional_pixels": 96,
+          "alpha_levels": 36,
+          "bbox": [
+            5,
+            19,
+            43,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-onlight-d4.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 26.988,
+          "fractional_pixels": 36,
+          "alpha_levels": 18,
+          "bbox": [
+            1,
+            8,
+            15,
+            13
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 41.831,
+          "fractional_pixels": 38,
+          "alpha_levels": 14,
+          "bbox": [
+            2,
+            10,
+            18,
+            17
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 59.153,
+          "fractional_pixels": 50,
+          "alpha_levels": 20,
+          "bbox": [
+            2,
+            12,
+            22,
+            20
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 80.184,
+          "fractional_pixels": 70,
+          "alpha_levels": 24,
+          "bbox": [
+            2,
+            14,
+            26,
+            23
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 105.271,
+          "fractional_pixels": 82,
+          "alpha_levels": 30,
+          "bbox": [
+            3,
+            16,
+            29,
+            26
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 132.682,
+          "fractional_pixels": 92,
+          "alpha_levels": 35,
+          "bbox": [
+            3,
+            18,
+            33,
+            29
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 163.776,
+          "fractional_pixels": 82,
+          "alpha_levels": 29,
+          "bbox": [
+            4,
+            20,
+            36,
+            33
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 236.996,
+          "fractional_pixels": 98,
+          "alpha_levels": 37,
+          "bbox": [
+            5,
+            24,
+            43,
+            39
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-onlight-d5.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 31.804,
+          "fractional_pixels": 46,
+          "alpha_levels": 21,
+          "bbox": [
+            1,
+            8,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 49.439,
+          "fractional_pixels": 46,
+          "alpha_levels": 18,
+          "bbox": [
+            2,
+            11,
+            18,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 69.882,
+          "fractional_pixels": 56,
+          "alpha_levels": 21,
+          "bbox": [
+            2,
+            13,
+            22,
+            22
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 94.8,
+          "fractional_pixels": 80,
+          "alpha_levels": 28,
+          "bbox": [
+            2,
+            15,
+            26,
+            26
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 124.745,
+          "fractional_pixels": 104,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            17,
+            29,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 156.925,
+          "fractional_pixels": 114,
+          "alpha_levels": 37,
+          "bbox": [
+            3,
+            20,
+            33,
+            33
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 194.184,
+          "fractional_pixels": 98,
+          "alpha_levels": 34,
+          "bbox": [
+            4,
+            22,
+            36,
+            37
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 280.898,
+          "fractional_pixels": 118,
+          "alpha_levels": 34,
+          "bbox": [
+            5,
+            26,
+            43,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-onlight-dim.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 31.804,
+          "fractional_pixels": 46,
+          "alpha_levels": 21,
+          "bbox": [
+            1,
+            8,
+            15,
+            15
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 49.439,
+          "fractional_pixels": 46,
+          "alpha_levels": 18,
+          "bbox": [
+            2,
+            11,
+            18,
+            19
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 69.882,
+          "fractional_pixels": 56,
+          "alpha_levels": 21,
+          "bbox": [
+            2,
+            13,
+            22,
+            22
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 94.8,
+          "fractional_pixels": 80,
+          "alpha_levels": 28,
+          "bbox": [
+            2,
+            15,
+            26,
+            26
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 124.745,
+          "fractional_pixels": 104,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            17,
+            29,
+            30
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 156.925,
+          "fractional_pixels": 114,
+          "alpha_levels": 37,
+          "bbox": [
+            3,
+            20,
+            33,
+            33
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 194.184,
+          "fractional_pixels": 98,
+          "alpha_levels": 34,
+          "bbox": [
+            4,
+            22,
+            36,
+            37
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 280.898,
+          "fractional_pixels": 118,
+          "alpha_levels": 34,
+          "bbox": [
+            5,
+            26,
+            43,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "asset": "tray5-onlight-off.ico",
+      "frames": [
+        {
+          "width": 16,
+          "height": 16,
+          "ink_area": 32.463,
+          "fractional_pixels": 48,
+          "alpha_levels": 19,
+          "bbox": [
+            1,
+            1,
+            15,
+            11
+          ]
+        },
+        {
+          "width": 20,
+          "height": 20,
+          "ink_area": 50.141,
+          "fractional_pixels": 52,
+          "alpha_levels": 15,
+          "bbox": [
+            2,
+            1,
+            18,
+            13
+          ]
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "ink_area": 70.412,
+          "fractional_pixels": 64,
+          "alpha_levels": 21,
+          "bbox": [
+            2,
+            2,
+            22,
+            16
+          ]
+        },
+        {
+          "width": 28,
+          "height": 28,
+          "ink_area": 95.467,
+          "fractional_pixels": 94,
+          "alpha_levels": 25,
+          "bbox": [
+            2,
+            2,
+            26,
+            19
+          ]
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "ink_area": 125.812,
+          "fractional_pixels": 112,
+          "alpha_levels": 29,
+          "bbox": [
+            3,
+            2,
+            29,
+            21
+          ]
+        },
+        {
+          "width": 36,
+          "height": 36,
+          "ink_area": 158.157,
+          "fractional_pixels": 128,
+          "alpha_levels": 40,
+          "bbox": [
+            3,
+            3,
+            33,
+            24
+          ]
+        },
+        {
+          "width": 40,
+          "height": 40,
+          "ink_area": 195.604,
+          "fractional_pixels": 106,
+          "alpha_levels": 34,
+          "bbox": [
+            4,
+            3,
+            36,
+            26
+          ]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "ink_area": 282.82,
+          "fractional_pixels": 126,
+          "alpha_levels": 37,
+          "bbox": [
+            5,
+            4,
+            43,
+            31
+          ]
+        }
+      ]
+    }
+  ],
+  "tray_sources": [
+    {
+      "asset": "tray-dimmer-bulbCollarChevron-dim.svg",
+      "strokes": [
+        "1.51"
+      ],
+      "transforms": [
+        "translate(2.40, 2.40) scale(0.76)"
+      ]
+    },
+    {
+      "asset": "tray-dimmer-bulbCollarChevron.svg",
+      "strokes": [
+        "1.51"
+      ],
+      "transforms": [
+        "translate(2.40, 2.40) scale(0.76)"
+      ]
+    },
+    {
+      "asset": "tray-dimmer-horizonSunDoubleChevron-dim.svg",
+      "strokes": [
+        "1.51"
+      ],
+      "transforms": [
+        "translate(2.40, 2.40) scale(0.76)"
+      ]
+    },
+    {
+      "asset": "tray-dimmer-horizonSunDoubleChevron.svg",
+      "strokes": [
+        "1.51"
+      ],
+      "transforms": [
+        "translate(2.40, 2.40) scale(0.76)"
+      ]
+    },
+    {
+      "asset": "tray-dimmer-horizonSunOriginal-dim.svg",
+      "strokes": [
+        "1.51"
+      ],
+      "transforms": [
+        "translate(2.40, 2.40) scale(0.76)"
+      ]
+    },
+    {
+      "asset": "tray-dimmer-horizonSunOriginal.svg",
+      "strokes": [
+        "1.51"
+      ],
+      "transforms": [
+        "translate(2.40, 2.40) scale(0.76)"
+      ]
+    },
+    {
+      "asset": "tray-dimmer-pick4SingleChevron-dim.svg",
+      "strokes": [
+        "1.51"
+      ],
+      "transforms": [
+        "translate(2.40, 2.40) scale(0.76)"
+      ]
+    },
+    {
+      "asset": "tray-dimmer-pick4SingleChevron-separated.svg",
+      "strokes": [
+        "1.51"
+      ],
+      "transforms": [
+        "translate(10,5.4) scale(0.66) translate(-10,-5.4)",
+        "translate(2.40, 2.40) scale(0.76)"
+      ]
+    },
+    {
+      "asset": "tray-dimmer-pick4SingleChevron.svg",
+      "strokes": [
+        "1.51"
+      ],
+      "transforms": [
+        "translate(2.40, 2.40) scale(0.76)"
+      ]
+    },
+    {
+      "asset": "tray-dimmer-sunset-d0.svg",
+      "strokes": [
+        "1.6"
+      ],
+      "transforms": []
+    },
+    {
+      "asset": "tray-dimmer-sunset-d1.svg",
+      "strokes": [
+        "1.6"
+      ],
+      "transforms": []
+    },
+    {
+      "asset": "tray-dimmer-sunset-d2.svg",
+      "strokes": [
+        "1.6"
+      ],
+      "transforms": []
+    },
+    {
+      "asset": "tray-dimmer-sunset-d3.svg",
+      "strokes": [
+        "1.6"
+      ],
+      "transforms": []
+    },
+    {
+      "asset": "tray-dimmer-sunset-d4.svg",
+      "strokes": [
+        "1.6"
+      ],
+      "transforms": []
+    },
+    {
+      "asset": "tray-dimmer-sunset-d5.svg",
+      "strokes": [
+        "1.6"
+      ],
+      "transforms": []
+    },
+    {
+      "asset": "tray-dimmer-sunset-dim.svg",
+      "strokes": [
+        "1.6"
+      ],
+      "transforms": []
+    },
+    {
+      "asset": "tray-dimmer-sunset-off.svg",
+      "strokes": [
+        "1.6"
+      ],
+      "transforms": []
+    }
+  ],
+  "embedded_icon_resource_count": 8,
+  "embedded_application_frames_match_ico": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ]
+}

@@ -54,7 +54,7 @@ int FormatMinutes(int minutes, wchar_t* out, int cap);
 int FormatHoursSaved(unsigned long long dimmedMs, wchar_t* out, int cap);
 //   Absolute wall-clock "HH:MM" from a tick delta, for "last dim 3 min".
 //   past==true  -> "09:14"    (what time it happened)
-//   past==false -> "3 min"    (how long ago, from a delta in ms)
+//   past==false -> "3 min" / "5 h 44 min" / "1 d 2 h" (how long ago, from a delta in ms)
 int FormatWhen(unsigned long long tickOrDeltaMs, bool past, wchar_t* out, int cap);
 
 }  // namespace sessionstats

@@ -75,6 +75,14 @@ inline int Verdict(int activeSessions, HRESULT walkResult) {
     return FAILED(walkResult) ? -1 : 0;
 }
 
+// Pure: how to read a completed capture walk. A missing capture device (common on desktop PCs with
+// no microphone attached) is normal and resolves to 0 (no voice input), not -1.
+inline int CaptureVerdict(int activeSessions, HRESULT walkResult) {
+    if (activeSessions > 0) return 1;
+    if (walkResult == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) || walkResult == (HRESULT)0x80070490 || walkResult == (HRESULT)0x88890008) return 0;
+    return FAILED(walkResult) ? -1 : 0;
+}
+
 // One walk over the default render endpoint.
 //   returns 1 = at least one counting session is Active, 0 = none, -1 = the audio stack could not
 //   be queried at all.
@@ -143,6 +151,86 @@ inline int AnyActive(HRESULT* errorOut, int* activeOut, int* totalOut) {
     return Verdict(active, S_OK);
 }
 
+// One walk over default capture endpoints (eConsole and eCommunications) for voice input / microphone capture.
+// Returns 1 = at least one counting session is Active, 0 = none / no mic, -1 = query failed unexpectedly.
+inline int AnyCaptureActive(HRESULT* errorOut, int* activeOut, int* totalOut) {
+    if (errorOut) *errorOut = S_OK;
+    if (activeOut) *activeOut = 0;
+    if (totalOut) *totalOut = 0;
+
+    Com<IMMDeviceEnumerator> enumerator;
+    HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                  __uuidof(IMMDeviceEnumerator), (void**)enumerator.out());
+    if (FAILED(hr) || !enumerator.ok()) {
+        if (errorOut) *errorOut = FAILED(hr) ? hr : E_NOINTERFACE;
+        return -1;
+    }
+
+    const DWORD selfPid = GetCurrentProcessId();
+    int active = 0;
+    int total = 0;
+    HRESULT lastErr = S_OK;
+    LPWSTR firstId = nullptr;
+    const ERole roles[] = { eConsole, eCommunications };
+
+    for (int r = 0; r < 2; r++) {
+        Com<IMMDevice> device;
+        hr = enumerator->GetDefaultAudioEndpoint(eCapture, roles[r], device.out());
+        if (FAILED(hr) || !device.ok()) {
+            if (hr != HRESULT_FROM_WIN32(ERROR_NOT_FOUND) && hr != (HRESULT)0x80070490 && hr != (HRESULT)0x88890008) {
+                lastErr = hr;
+            }
+            continue;
+        }
+
+        LPWSTR id = nullptr;
+        if (SUCCEEDED(device->GetId(&id)) && id) {
+            if (firstId && wcscmp(firstId, id) == 0) {
+                CoTaskMemFree(id);
+                continue;
+            }
+            if (!firstId) firstId = id;
+            else CoTaskMemFree(id);
+        }
+
+        Com<IAudioSessionManager2> manager;
+        hr = device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
+                              (void**)manager.out());
+        if (FAILED(hr) || !manager.ok()) { lastErr = hr; continue; }
+
+        Com<IAudioSessionEnumerator> sessions;
+        hr = manager->GetSessionEnumerator(sessions.out());
+        if (FAILED(hr) || !sessions.ok()) { lastErr = hr; continue; }
+
+        int count = 0;
+        hr = sessions->GetCount(&count);
+        if (FAILED(hr)) { lastErr = hr; continue; }
+        total += count;
+
+        for (int i = 0; i < count; i++) {
+            Com<IAudioSessionControl> control;
+            if (FAILED(sessions->GetSession(i, control.out())) || !control.ok()) continue;
+            AudioSessionState state = AudioSessionStateExpired;
+            if (FAILED(control->GetState(&state))) continue;
+            bool systemSounds = false;
+            DWORD pid = 0;
+            Com<IAudioSessionControl2> control2;
+            if (SUCCEEDED(control->QueryInterface(__uuidof(IAudioSessionControl2),
+                                                  (void**)control2.out())) && control2.ok()) {
+                systemSounds = control2->IsSystemSoundsSession() == S_OK;
+                control2->GetProcessId(&pid);
+            }
+            if (CountsSession(systemSounds, pid, selfPid, (int)state)) active++;
+        }
+    }
+    if (firstId) CoTaskMemFree(firstId);
+
+    if (activeOut) *activeOut = active;
+    if (totalOut) *totalOut = total;
+    if (errorOut) *errorOut = lastErr;
+    return CaptureVerdict(active, lastErr);
+}
+
 // Pure-logic checks, run from --self-test. No COM, no audio traffic.
 // `checkCount` (optional) receives the number of assertions so the reported total grows with
 // them, the way the other suites report theirs.
@@ -164,6 +252,12 @@ inline bool Checks(int* checkCount = nullptr) {
     check(Verdict(0, S_OK) == 0);            // silence
     check(Verdict(0, E_FAIL) == -1);         // stack unreachable: unknown, so pause dimming
     check(Verdict(0, E_ACCESSDENIED) == -1);
+    check(CaptureVerdict(2, S_OK) == 1);
+    check(CaptureVerdict(1, E_FAIL) == 1);
+    check(CaptureVerdict(0, S_OK) == 0);
+    check(CaptureVerdict(0, HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) == 0);
+    check(CaptureVerdict(0, (HRESULT)0x80070490) == 0);
+    check(CaptureVerdict(0, E_FAIL) == -1);
     if (checkCount) *checkCount = n;
     return ok;
 }
