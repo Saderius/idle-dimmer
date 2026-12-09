@@ -21,7 +21,7 @@ Priority order for all decisions:
 | Compiler | Bundled Zig `cc` (`build-tools\zig-x86_64-windows-0.15.2`), invoked by `build.ps1` |
 | Flags | `-Os -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--subsystem,windows -s -municode` |
 | Linked | ole32, oleaut32, wbemuuid, winrt (l1-1-0, string), shell32, user32, gdi32, advapi32, wtsapi32, dwmapi, d3d11, dxgi, windowscodecs, uuid |
-| Output | `IdleDimmer.exe`, ~300 KB (MEASURED 2026-11-05, 7th Voice input tile: 307,200 bytes) |
+| Output | `IdleDimmer.exe`, ~330 KB (MEASURED 2026-12-09, commands and hotkeys build: 334,848 bytes) |
 | Runtime deps | OS DLLs only (no VC runtime, no .NET, no Electron). `dxva2.dll` is resolved by name at first use, never linked |
 
 The build also runs `tools\build-panel-icons.ps1` before compiling: it rasterizes
@@ -1119,7 +1119,8 @@ read back as the app's DIB. `--acrylic-pause` only affects the software live fal
 **Removed 2026-11-02:** the obsolete global Ctrl+Alt+S screenshot shortcut, its `RegisterHotKey`
 startup registration, and its `WM_HOTKEY` handler. The old software-acrylic workaround reserved
 the shortcut system-wide even while the flyout was hidden, although native acrylic never needed
-it. The app now registers no global keyboard shortcuts; the software-only CLI audit command remains.
+it. Nothing is registered by default any more: the only global hotkeys are the opt-in ones a user
+writes into `settings.ini` (§12.1). The software-only CLI audit command remains.
 
 **Software compatibility fallback (`Acrylic.h` / `Acrylic.cpp`).** If native initialization fails,
 the existing capture pipeline is retained, and `--status` exposes the native HRESULT/stage. With
@@ -1136,7 +1137,7 @@ All state lives next to the exe (`folder\…`):
 
 | File | Content | Lifecycle |
 |---|---|---|
-| `settings.ini` | `[Settings] Enabled, ProtectMedia, ProtectSound, ProtectVoice, ProtectFullscreen, IdleMinutes, Icon, OffMinutes, OffInsteadOfDim, Acrylic, AcrylicLive` — exactly one section, no BOM, CRLF, fixed key order | Rewritten whole by `SaveSettings()` (temp file + rename) on any toggle/preset/design change; the startup heal adds missing keys (`ProtectSound=1`, `ProtectVoice=1`, `OffMinutes=0`, `OffInsteadOfDim=0`, `Acrylic=1`) to a file written before they existed |
+| `settings.ini` | `[Settings] Enabled, ProtectMedia, ProtectSound, ProtectVoice, ProtectFullscreen, IdleMinutes, Icon, OffMinutes, OffInsteadOfDim, Acrylic, AcrylicLive, BrightnessStep, HotkeyDimNow, HotkeyDisplaysOff, HotkeyBrightnessDown, HotkeyBrightnessUp, HotkeyToggle` — exactly one section, no BOM, CRLF, fixed key order | Rewritten whole by `SaveSettings()` (temp file + rename) on any toggle/preset/design change; the startup heal adds missing keys (`ProtectSound=1`, `ProtectVoice=1`, `OffMinutes=0`, `OffInsteadOfDim=0`, `Acrylic=1`, `BrightnessStep=10`, the five empty `Hotkey…=` keys) to a file written before they existed |
 | `brightness-recovery.bin` | `Saved { magic 0x53444932 ('SDI2'), count, panels[4]{ path[1024], brightness } }` | Created before dimming, deleted on restore; validated on load (magic, count 1–4, path must contain `WmiMonitorBrightnessMethods.`, brightness ≤ 100) |
 | `ddc-recovery.bin` | `DdcSaved { magic 0x31434444 ('DDC1'), count, monitors[8]{ desc[128], brightness, min, max } }` | Same lifecycle as `brightness-recovery.bin`, for the DDC/CI external-monitor path; validated on load (magic, count 1–8, terminated description, brightness ≤ 100). Written only when at least one monitor answered |
 | `stats.bin` | `PersistedStats { magic 0x53545453 ('STTS'), version 1, wakeCount, dimCount, restoreCount, dimmedMs, lastDimWallMs }` | Written on every dim/restore and on every dimmed scheduler check; read once at startup into `sessionstats::Seed()`. Rejected on magic or version mismatch, which silently leaves the counters at zero |
@@ -1150,7 +1151,10 @@ The file is parsed by `ParseSettings` (raw text in, settings out) and written by
 is the only I/O around them.
 
 **Writing is canonical.** Exactly one `[Settings]` section, no UTF-8 BOM, CRLF line endings, and
-the keys in the fixed order `Enabled`, `ProtectMedia`, `ProtectSound`, `ProtectVoice`, `ProtectFullscreen`, `IdleMinutes`, `Icon`, `OffMinutes`, `OffInsteadOfDim`, `Acrylic`, `AcrylicLive`.
+the keys in the fixed order `Enabled`, `ProtectMedia`, `ProtectSound`, `ProtectVoice`, `ProtectFullscreen`, `IdleMinutes`, `Icon`, `OffMinutes`, `OffInsteadOfDim`, `Acrylic`, `AcrylicLive`, `BrightnessStep`, then the five hotkey keys
+`HotkeyDimNow`, `HotkeyDisplaysOff`, `HotkeyBrightnessDown`, `HotkeyBrightnessUp`, `HotkeyToggle`.
+Hotkey values are text and are written back verbatim (printable ASCII, under 32 characters; anything
+else is dropped to empty, which means no hotkey). The numeric keys are written as decimals.
 The bytes are written to `settings.ini.tmp` and renamed over the target
 (`MoveFileExW` + `MOVEFILE_REPLACE_EXISTING`), so a crash mid-write cannot leave a truncated
 settings file.
@@ -1220,12 +1224,84 @@ inline rather than from the `status` buffer and are not part of the gate.
 | `--quit` | Graceful shutdown of the running instance (restores brightness) |
 | `--status` | Make the running instance write `diagnostics.txt` (status/enabled/dimmed/threshold/checks/input-sink state); exit 1 if no instance |
 | `--menu` | Open (or close) the Quick Settings panel of the running instance. Flag name kept for compatibility; there is no separate menu any more |
-| `--self-test` | MEASURED 2026-11-01: PASS, 2,128 checks covering decisions, layout/hit tests, settings, icons, DDC/CI/audio classification, and transparent native-control compositing including the ribbon surfaces. Write the report and exit 0/1; no live compositor, tray instance, or hardware dim/restore test. A pass does not certify appearance. |
+| `--dim-now` | Running instance: what the panel's Dim now does. Exit 0 when delivered, 1 when no instance runs (§12.1) |
+| `--displays-off` | Running instance: what the panel's Displays off does (5 s settle, then off). Exit 0/1 as above |
+| `--brightness-down` / `--brightness-up` | Running instance: every display one `BrightnessStep` down/up from its own level, clamped 0..100. Exit 0/1 as above |
+| `--toggle` | Running instance: turn idle dimming on or off, like the panel's Dimming switch. Exit 0/1 as above |
+| `--input <monitor>:<source>` | Switch a DDC/CI monitor's input (VCP `0x60`) from this process, e.g. `--input 1:0x0F`; no running instance needed. Exit 0 when the monitor accepted it, 1 otherwise |
+| `--self-test` | MEASURED 2026-12-09: PASS, 2,561 checks covering decisions, the hotkey grammar, `--input` arguments and brightness-step maths, layout/hit tests, settings, icons, DDC/CI/audio classification, and transparent native-control compositing including the ribbon surfaces. Write the report and exit 0/1; no live compositor, tray instance, or hardware dim/restore test. A pass does not certify appearance. |
 | `--diagnose` | Report media API health (**SMTC sessions and the WASAPI audio fallback separately**, because they fail apart — §7.2), voice input / microphone capture status (WASAPI capture), WMI brightness, panel levels, DDC/CI availability and every monitor's current level/range, the dim path that will be used, the displays-off delay, the live acrylic setting, fullscreen detection, autostart, threshold, icon design/theme variant/file presence, DPI awareness context, taskbar DPI, and per-monitor effective DPI / scale; exit 1 only if media is unavailable or **both** brightness mechanisms are unavailable (can run alongside a live instance — dispatch happens before the mutex) |
 | `--test-brightness` | Full hardware dim→verify minimum→restore cycle per mechanism, report PASS/FAIL with per-monitor before/dimmed/restored levels, then quit |
 | `--acrylic-test` | Run the real capture→blur→tint pipeline once over the busiest desktop region, write `acrylic-sample.bmp`, report fine/coarse detail before and after; exit 0 only when fine detail drops by more than half while coarse structure survives (a blur, not a flat fill) |
 | `--panel-shot` | Software fallback only: render through the painter into `panel-shot.bmp`, starting a software capture session if needed. When native composition is active, write the runtime report instead and direct the auditor to an ordinary screenshot tool; the OS backdrop cannot be read back as the app's DIB. Native acrylic needs no capture exclusion (§9.4). |
-| `--acrylic-pause` | Software live fallback only: freeze the frame and clear its screenshot exclusion; the next panel open starts a fresh fallback session. Native acrylic already works with normal screenshot tools and needs no freeze. No global keyboard shortcut is registered. |
+| `--acrylic-pause` | Software live fallback only: freeze the frame and clear its screenshot exclusion; the next panel open starts a fresh fallback session. Native acrylic already works with normal screenshot tools and needs no freeze. No global keyboard shortcut is bound to it. |
+
+### 12.1 Commands and hotkeys for macro pads and scripts (`Commands.h`)
+
+**Status: UNVERIFIED on the live desktop** until the user confirms it (AGENTS.md §7.1). The pure
+parts — hotkey grammar, `--input` argument, step maths, settings round trip — are pinned by
+`--self-test`.
+
+The panel's **Dim now** and **Displays off** buttons, a relative brightness step and the master
+switch can be driven from outside the panel, so a macro pad, a key remapper or a script can trigger
+them. There are two routes, and both end in the same `RunCommand(id)` on the UI thread, so a hotkey
+and a script cannot behave differently:
+
+1. **Command-line verbs**, forwarded to the running tray copy exactly like `--menu`:
+   `FindWindowW(kClass)` + `PostMessageW(kCommand, id)`. The short-lived process exits at once with
+   0 when a running copy has the command queued and 1 when none is running; it never becomes a
+   second resident copy and never starts one.
+2. **Global hotkeys**, opt-in in `settings.ini`, registered by `RegisterHotkeys` with
+   `RegisterHotKey(window, id, mods | MOD_NOREPEAT, vk)` after the tray icon is added, and released
+   by `UnregisterHotkeys` in `Shutdown()`. `WM_HOTKEY`'s `wParam` is the same command id.
+   `RegisterHotKey` also fires for keys injected with `SendInput`, which is how macro pads and
+   remappers deliver them.
+
+| Verb | `settings.ini` key | Does |
+|---|---|---|
+| `--dim-now` | `HotkeyDimNow=` | `DimManual()`, the panel button: dim now, 2 s input grace, input restores. Ignored (logged) while a display-off session is active |
+| `--displays-off` | `HotkeyDisplaysOff=` | `OffDisplays(true)`, the panel button: the same 5-second settle, then off |
+| `--brightness-down` | `HotkeyBrightnessDown=` | `StepBrightness(false)`: every WMI panel and DDC/CI monitor down one step from **its own** current level |
+| `--brightness-up` | `HotkeyBrightnessUp=` | `StepBrightness(true)`: the same, up |
+| `--toggle` | `HotkeyToggle=` | The panel's Dimming switch: `enabled = !enabled; ApplyEnabled()` (saved) |
+
+**Brightness step.** `BrightnessStep=` (points, default 10, clamped 1..50) is added to or
+subtracted from each display's own current level and clamped to 0..100 and to the range the
+display reports (`commands::StepLevel`), so monitors at 30 and 80 go to 20 and 70 — never to one
+shared level. Levels are read with the same `Capture`/`CaptureDdc` a dim uses and written back with
+`SetLevels`/`SetDdcLevels`. Nothing extra is stored: the next dim captures whatever level the
+displays are at, so a stepped level is what that dim restores — the same as a change made with a
+monitor's own buttons. If the displays are dimmed or a display-off session is active, a step first
+runs `Restore()` (which brings back the saved level) and then steps from there. Each step writes one
+`activity.log` line with every display's before→after level.
+
+DDC/CI monitors are written one at a time with up to three attempts, 100 ms apart. MEASURED
+2026-12-09 on the three-monitor desktop: monitor 3 (range 0..50) refused a step's write (12→2), so
+the next up-step started from 12 and left it at 22; a manual probe then saw two refusals of the same
+write before the third attempt was accepted. `SetDdcLevels` itself does not retry because
+`Restore()` already retries from the scheduler, and a step has no second chance. A monitor that
+refuses all three attempts is named in the log line (`refused 3 times`).
+
+**Hotkey grammar** (`commands::ParseHotkey`): zero or more of `Ctrl`/`Control`, `Alt`, `Shift`,
+`Win`/`Windows`, then one key — `F1`–`F24`, `A`–`Z` or `0`–`9` — joined by `+`, any case, spaces
+allowed (`F13`, `Ctrl+F14`, `Win+Shift+F24`, `ctrl + alt + d`). A letter or digit needs `Ctrl`,
+`Alt` or `Win`, because a global `D` or `Shift+D` would swallow that character from every program;
+F-keys need nothing, and F13–F24 exist on no ordinary keyboard, which is why macro pads send them.
+Empty parts, repeated modifiers, a modifier with no key, two keys or an unknown name are rejected.
+All keys are empty by default and the canonical writer always writes them, so they are there to
+fill in. A value that does not parse, or a key another program already holds, writes one line to
+`activity.log` and is skipped — no dialog, because this runs at every logon. Hotkeys are read at
+startup: edit `settings.ini` while the app is stopped (`--quit`), because any panel change rewrites
+the whole file from the values in memory. `--status` lists each binding and whether it registered.
+
+**Input switch** (`--input <monitor>:<source>`, also `--input=`): DDC/CI VCP `0x60` (Input Select)
+through `ddc::SetInputSource`, written by the short-lived process itself — no running copy needed.
+`<monitor>` is the 1-based number `--diagnose` prints (`Monitor 1`, ...), so only monitors that
+answer the DDC/CI brightness query can be addressed. `<source>` is decimal or `0x` hex and is passed
+to the monitor unchanged: MCCS suggests `0x0F` DisplayPort 1, `0x10` DisplayPort 2, `0x11` HDMI 1,
+`0x12` HDMI 2, but vendors differ. `SetVCPFeature` is resolved by name and optional, so a `dxva2`
+without it still dims. Exit 0 when the monitor accepted the write, 1 otherwise; the result is
+logged.
 
 ## 13. Failure handling matrix
 

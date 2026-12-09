@@ -99,6 +99,8 @@ struct Api {
     BOOL (WINAPI* destroyMonitors)(DWORD, LPPHYSICAL_MONITOR);
     BOOL (WINAPI* getBrightness)(HANDLE, LPDWORD, LPDWORD, LPDWORD);
     BOOL (WINAPI* setBrightness)(HANDLE, DWORD);
+    // Optional: only --input uses it, so a dxva2 without it still dims.
+    BOOL (WINAPI* setVcp)(HANDLE, BYTE, DWORD);
     bool resolved;
     bool ready;
 };
@@ -119,6 +121,8 @@ inline Api& Library() {
                 GetProcAddress(api.module, "GetMonitorBrightness");
             api.setBrightness = (BOOL (WINAPI*)(HANDLE, DWORD))
                 GetProcAddress(api.module, "SetMonitorBrightness");
+            api.setVcp = (BOOL (WINAPI*)(HANDLE, BYTE, DWORD))
+                GetProcAddress(api.module, "SetVCPFeature");
             api.ready = api.countMonitors && api.getMonitors && api.destroyMonitors &&
                         api.getBrightness && api.setBrightness;
         }
@@ -130,6 +134,7 @@ inline bool Available() { return Library().ready; }
 
 // One walk over the display tree. `want` < 0 collects monitors; otherwise it applies `level` to
 // the want-th brightness-capable physical monitor in the same display order Enumerate uses.
+// A non-zero `vcp` writes that VCP code with `level` instead of the brightness (--input).
 struct Walk {
     Monitor* out;
     int cap;
@@ -137,6 +142,7 @@ struct Walk {
     int want;
     DWORD level;
     bool wrote;
+    BYTE vcp;
 };
 
 inline BOOL CALLBACK Step(HMONITOR monitor, HDC, LPRECT, LPARAM param) {
@@ -161,8 +167,11 @@ inline BOOL CALLBACK Step(HMONITOR monitor, HDC, LPRECT, LPARAM param) {
                     m.max = high;
                 }
             } else if (w->count == w->want) {
-                w->wrote = api.setBrightness(physical[i].hPhysicalMonitor,
-                                             ClampLevel(w->level, low, high)) != FALSE;
+                if (w->vcp)
+                    w->wrote = api.setVcp && api.setVcp(physical[i].hPhysicalMonitor, w->vcp, w->level) != FALSE;
+                else
+                    w->wrote = api.setBrightness(physical[i].hPhysicalMonitor,
+                                                 ClampLevel(w->level, low, high)) != FALSE;
             }
             w->count++;
         }
@@ -174,7 +183,7 @@ inline BOOL CALLBACK Step(HMONITOR monitor, HDC, LPRECT, LPARAM param) {
 // Monitors that expose a brightness control, in display order.
 inline int Enumerate(Monitor* out, int cap) {
     if (!Available() || !out || cap <= 0) return 0;
-    Walk walk = { out, cap, 0, -1, 0, false };
+    Walk walk = { out, cap, 0, -1, 0, false, 0 };
     EnumDisplayMonitors(nullptr, nullptr, Step, (LPARAM)&walk);
     return walk.count > cap ? cap : walk.count;
 }
@@ -187,7 +196,19 @@ inline bool SetLevel(const wchar_t* desc, int occurrence, DWORD level) {
     int count = Enumerate(monitors, kMaxMonitors);
     int index = FindMonitor(monitors, count, desc, occurrence);
     if (index < 0) return false;
-    Walk walk = { nullptr, 0, 0, index, level, false };
+    Walk walk = { nullptr, 0, 0, index, level, false, 0 };
+    EnumDisplayMonitors(nullptr, nullptr, Step, (LPARAM)&walk);
+    return walk.wrote;
+}
+
+// VCP 0x60, Input Select: switch the index-th monitor (0-based, the order --diagnose lists them
+// as "Monitor 1", "Monitor 2", ...) to another input. The value is the monitor's own code for
+// that input - MCCS suggests 0x0F DisplayPort 1, 0x10 DisplayPort 2, 0x11 HDMI 1, 0x12 HDMI 2, but
+// vendors differ, so it is passed through unchanged.
+constexpr BYTE kVcpInputSelect = 0x60;
+inline bool SetInputSource(int index, DWORD value) {
+    if (!Available() || !Library().setVcp || index < 0) return false;
+    Walk walk = { nullptr, 0, 0, index, value, false, kVcpInputSelect };
     EnumDisplayMonitors(nullptr, nullptr, Step, (LPARAM)&walk);
     return walk.wrote;
 }

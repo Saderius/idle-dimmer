@@ -45,7 +45,10 @@ $codeFiles = @(
     # maximised-window regression. A gate that did not scan it would not see a change to it.
     'ScreenGuard.h', 'DisplayPower.h', 'Acrylic.h', 'Acrylic.cpp',
     'NativeBackdrop.h', 'NativeBackdrop.cpp', 'NativeCompositionAbi.h', 'tools\build-acrylic-noise.ps1',
-    'tools\set-app-manifest.ps1', 'AudioPlayback.h'
+    'tools\set-app-manifest.ps1', 'AudioPlayback.h',
+    # Commands and hotkeys for macro pads and scripts: the grammar and step maths, and the
+    # VCP input write the --input verb uses.
+    'Commands.h', 'DdcBrightness.h'
 ) | Where-Object { Test-Path $_ }
 
 $code = ($codeFiles | ForEach-Object { Get-Content $_ -Raw }) -join "`n"
@@ -134,6 +137,16 @@ $liveTerms = @(
     'BlitPanelIcon',          # panel glyphs: 4x alpha mask -> area-filtered, tinted DIB pixels
     'build-panel-icons',      # SVG -> 80px alpha PNG -> generated header, run before the compile
     'DimManual',              # manual dimming with 2-second input grace period
+    'RunCommand',             # one dispatcher for forwarded verbs and WM_HOTKEY
+    'kCommand',               # --dim-now etc. forwarded to the running copy like --menu
+    'RegisterHotkeys',        # opt-in global hotkeys from settings.ini, logged when taken
+    'UnregisterHotkeys',
+    'MOD_NOREPEAT',           # a held key steps once; no backlog of DDC writes
+    'StepBrightness',         # relative per-display step, restore first when dimmed
+    'StepLevel',              # pure clamp 0..100 and to the display's own range
+    'ParseHotkey',            # pure hotkey grammar pinned by --self-test
+    'BrightnessStep',         # settings.ini step size, 1..50
+    'SetInputSource',         # --input: DDC/CI VCP 0x60 input select
     'set-app-icon',           # embeds tray icon as executable's main application icon
     'set-app-manifest',       # embeds PerMonitorV2 RT_MANIFEST without external tools
     'RT_MANIFEST',            # process-default DPI awareness locked at creation
@@ -240,6 +253,7 @@ $staleClaims = @(
     'only a successful DDC wake write brings',
     'Tray submenu offers 1/2/5/10/15/30 minutes', # presets now belong to the panel slider
     'Also available as **Ctrl+Alt+S**', # obsolete global screenshot shortcut removed
+    'The app now registers no global keyboard shortcuts', # opt-in hotkeys from settings.ini exist now
     'Live material is therefore unavailable to an unpackaged Win32',
     'Windows.UI.Composition cannot even be started unpackaged here',
     'The source has no exceptions/RTTI and creates no threads',

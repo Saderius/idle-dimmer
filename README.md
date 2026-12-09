@@ -92,6 +92,40 @@ running or relaunching the app; close an existing instance first.
 
 </details>
 
+<details>
+<summary><strong>Commands and hotkeys for macro pads and scripts</strong></summary>
+
+These act on the running copy and exit with 0, or with 1 when Idle Dimmer is not running. They
+never start a second copy.
+
+| Command | What it does |
+| :--- | :--- |
+| `IdleDimmer.exe --dim-now` | Dim now, like the panel button |
+| `IdleDimmer.exe --displays-off` | Turn the displays off, like the panel button |
+| `IdleDimmer.exe --brightness-down` | Every display one step down from its own level |
+| `IdleDimmer.exe --brightness-up` | Every display one step up from its own level |
+| `IdleDimmer.exe --toggle` | Turn idle dimming on or off |
+| `IdleDimmer.exe --input 1:0x0F` | Switch monitor 1 (as `--diagnose` numbers it) to input `0x0F` over DDC/CI |
+
+Global hotkeys are off until you name a key in `settings.ini`, next to the exe. Quit the app
+before editing it:
+
+```ini
+BrightnessStep=10
+HotkeyDimNow=F13
+HotkeyDisplaysOff=F14
+HotkeyBrightnessDown=F15
+HotkeyBrightnessUp=F16
+HotkeyToggle=Ctrl+Alt+F17
+```
+
+Keys are `F1`–`F24`, or `A`–`Z` / `0`–`9` with `Ctrl`, `Alt` or `Win`, plus any of
+`Ctrl`/`Alt`/`Shift`/`Win`. F13–F24 are a good fit for macro pads: no keyboard has them. Keys sent
+by software work too. A key that another program already uses is skipped and noted in
+`activity.log`.
+
+</details>
+
 ## Under the hood
 
 [Architecture & measured footprint](IMPLEMENTATION.md) · [Release guide](docs/RELEASING.md) · [Research](docs/research/) · [Contributing rules](AGENTS.md)

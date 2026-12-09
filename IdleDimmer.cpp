@@ -37,6 +37,8 @@
 // panel; on a desktop it answers WBEM_E_NOT_SUPPORTED and previously nothing dimmed at all.
 // dxva2 is loaded by name inside the header, so this adds no link dependency.
 #include "DdcBrightness.h"
+// Commands and hotkeys for macro pads and scripts: the hotkey grammar and the brightness step.
+#include "Commands.h"
 #include "DisplayPower.h"
 // Audio-playback fallback for the media protection. SMTC (MediaPlaying) only sees players that
 // opt into publishing a session; a Chromium browser with media keys disabled publishes none, so
@@ -113,6 +115,9 @@ static const UINT kDisplayOffApply=WM_APP+14, kDisplayOffDelayTimer=7, kDisplayO
 static uint32_t reassertTimerGen = 0;
 // --acrylic-pause: freeze the blur and clear the capture exclusion so the panel can be screenshotted.
 static const UINT kAcrylicPause=WM_APP+13;
+// --dim-now, --displays-off, --brightness-down, --brightness-up, --toggle: forwarded to the running
+// copy with the commands::Command id in wParam. WM_HOTKEY carries the same id (Commands.h).
+static const UINT kCommand=WM_APP+15;
 static const wchar_t* kPanelClass=L"IdleDimmerPanel";
 // Command ids. The classic context menu is gone; the panel calls the same handlers directly
 // from ActivatePanelTarget. Two ids survive: kDimTest because --test-brightness posts it,
@@ -166,6 +171,11 @@ static bool acrylicLiveEnabled=false;
 static displaypower::Session displayOff;
 static DWORD offMinutes=0;
 static bool offInsteadOfDim=false;
+// Commands and hotkeys (Commands.h). The hotkey text is kept as the user wrote it, so the canonical
+// settings writer hands it back unchanged; it is parsed only when it is registered.
+static DWORD brightnessStep=commands::kDefaultStep;
+static char hotkeyText[commands::kCount][commands::kHotkeyText]={};
+static bool hotkeyRegistered[commands::kCount]={};
 // Process start supplies the power card's session uptime denominator.
 static const ULONGLONG processStartTick=GetTickCount64();
 static bool inputRegistered=false,restorePending=false,testing=false,closing=false;
@@ -254,6 +264,11 @@ static unsigned acrylicPaints=0;static void WriteRuntimeReport() {
         fwprintf(f,L"Native first frame ready: %ls; window cloaked: %ls\n",
                  nativebackdrop::FirstFrameReady()?L"yes":L"no",nativebackdrop::Cloaked()?L"yes":L"no");
         if(nativebackdrop::Running())fwprintf(f,L"Native compositor output: use Snipping Tool; --panel-shot renders software fallback only\n");
+        fwprintf(f,L"Brightness step: %lu points\n",(unsigned long)brightnessStep);
+        for(int i=0;i<commands::kCount;i++){
+            if(hotkeyText[i][0])fwprintf(f,L"%hs: %hs (%ls)\n",commands::IniKey(i),hotkeyText[i],hotkeyRegistered[i]?L"registered":L"not registered; see activity.log");
+            else fwprintf(f,L"%hs: none\n",commands::IniKey(i));
+        }
         fclose(f);
     }
 }
@@ -1024,11 +1039,15 @@ struct Settings {
     // Live refresh of the material while the panel is open. Off = one snapshot taken before the
     // panel appears, which needs no capture exclusion and keeps screenshots working.
     bool acrylicLive;
+    // Points per --brightness-down/--brightness-up or hotkey press, 1..50.
+    DWORD brightnessStep;
+    // Opt-in global hotkeys, in commands::Command order. Empty = not registered.
+    char hotkeys[commands::kCount][commands::kHotkeyText];
 };
 // The defaults the five startup reads used to hand to the profile API.
 static Settings DefaultSettings() {
-    Settings s;
-    s.enabled=true;s.protectMedia=true;s.protectSound=true;s.protectVoice=true;s.protectFullscreen=true;s.idleMinutes=2;s.iconDesign=4;s.offMinutes=0;s.offInsteadOfDim=false;s.acrylic=true;s.acrylicLive=false;
+    Settings s={};   // every hotkey empty: hotkeys are opt-in
+    s.enabled=true;s.protectMedia=true;s.protectSound=true;s.protectVoice=true;s.protectFullscreen=true;s.idleMinutes=2;s.iconDesign=4;s.offMinutes=0;s.offInsteadOfDim=false;s.acrylic=true;s.acrylicLive=false;s.brightnessStep=commands::kDefaultStep;
     return s;
 }
 // ASCII case-insensitive compare of len characters against a NUL-terminated name. Hand-rolled
@@ -1057,6 +1076,15 @@ static bool ParseDecimal(const char* text,int len,long& out) {
         value=value*10+(text[i]-'0');
     }
     out=value;return true;
+}
+// A hotkey value is kept verbatim (it is parsed when it is registered), but only if it is
+// printable ASCII that fits: anything else keeps the default, which is "no hotkey".
+static bool CopyHotkeyText(const char* text,int len,char* out) {
+    if(len<0||len>=commands::kHotkeyText)return false;
+    for(int i=0;i<len;i++)if(text[i]<0x20||text[i]>0x7E)return false;
+    for(int i=0;i<len;i++)out[i]=text[i];
+    out[len]=0;
+    return true;
 }
 // Pure: raw file bytes in, settings out.
 //   - a leading UTF-8 BOM (EF BB BF) is skipped, so the first section is visible at all;
@@ -1106,6 +1134,11 @@ static Settings ParseSettings(const char* text) {
         else if(NameEq(start+first,keyLen,"OffInsteadOfDim")){if(ParseDecimal(start+valueFirst,valueLen,value))out.offInsteadOfDim=value!=0;}
         else if(NameEq(start+first,keyLen,"Acrylic")){if(ParseDecimal(start+valueFirst,valueLen,value))out.acrylic=value!=0;}
         else if(NameEq(start+first,keyLen,"AcrylicLive")){if(ParseDecimal(start+valueFirst,valueLen,value))out.acrylicLive=value!=0;}
+        else if(NameEq(start+first,keyLen,"BrightnessStep")){if(ParseDecimal(start+valueFirst,valueLen,value))out.brightnessStep=commands::ClampStep(value);}
+        else{
+            for(int k=0;k<commands::kCount;k++)
+                if(NameEq(start+first,keyLen,commands::IniKey(k))){CopyHotkeyText(start+valueFirst,valueLen,out.hotkeys[k]);break;}
+        }
     }
     return out;
 }
@@ -1129,14 +1162,21 @@ static int AppendDecimal(char* out,int cap,int n,long value) {
 // line endings, keys in a fixed order. Returns the byte count written (excluding the NUL), or
 // 0 when the buffer is too small.
 static int FormatSettings(const Settings& st,char* out,int cap) {
-    static const char* keys[11]={"Enabled","ProtectMedia","ProtectSound","ProtectVoice","ProtectFullscreen","IdleMinutes","Icon","OffMinutes","OffInsteadOfDim","Acrylic","AcrylicLive"};
-    const long values[11]={(long)(st.enabled?1:0),(long)(st.protectMedia?1:0),(long)(st.protectSound?1:0),(long)(st.protectVoice?1:0),(long)(st.protectFullscreen?1:0),(long)st.idleMinutes,(long)st.iconDesign,(long)st.offMinutes,(long)(st.offInsteadOfDim?1:0),(long)(st.acrylic?1:0),(long)(st.acrylicLive?1:0)};
+    static const char* keys[12]={"Enabled","ProtectMedia","ProtectSound","ProtectVoice","ProtectFullscreen","IdleMinutes","Icon","OffMinutes","OffInsteadOfDim","Acrylic","AcrylicLive","BrightnessStep"};
+    const long values[12]={(long)(st.enabled?1:0),(long)(st.protectMedia?1:0),(long)(st.protectSound?1:0),(long)(st.protectVoice?1:0),(long)(st.protectFullscreen?1:0),(long)st.idleMinutes,(long)st.iconDesign,(long)st.offMinutes,(long)(st.offInsteadOfDim?1:0),(long)(st.acrylic?1:0),(long)(st.acrylicLive?1:0),(long)st.brightnessStep};
     if(!out||cap<2)return 0;
     int n=AppendText(out,cap,0,"[Settings]\r\n");
-    for(int i=0;i<11;i++){
+    for(int i=0;i<12;i++){
         n=AppendText(out,cap,n,keys[i]);
         if(n>=0)n=AppendText(out,cap,n,"=");
         if(n>=0)n=AppendDecimal(out,cap,n,values[i]);
+        if(n>=0)n=AppendText(out,cap,n,"\r\n");
+    }
+    // The hotkeys are written even when empty, so the keys are there to fill in.
+    for(int i=0;i<commands::kCount;i++){
+        n=AppendText(out,cap,n,commands::IniKey(i));
+        if(n>=0)n=AppendText(out,cap,n,"=");
+        if(n>=0)n=AppendText(out,cap,n,st.hotkeys[i]);
         if(n>=0)n=AppendText(out,cap,n,"\r\n");
     }
     if(n<0)return 0;
@@ -1148,7 +1188,7 @@ static int FormatSettings(const Settings& st,char* out,int cap) {
 // endings, reordered keys and stray whitespace.
 static bool SettingsTextIsCanonical(const char* text) {
     if(!text)return false;
-    char canonical[256];
+    char canonical[1024];
     int n=FormatSettings(ParseSettings(text),canonical,sizeof(canonical));
     if(n<=0)return false;
     int len=0;while(text[len])len++;
@@ -1175,7 +1215,7 @@ static bool ReadSettingsText(char* out,int cap) {
 // target, so a crash or a full disk mid-write leaves the previous settings.ini intact instead
 // of truncated. CREATE_ALWAYS writes no BOM - a CRT text-mode open is what would add one.
 static bool WriteSettingsFile(const Settings& st) {
-    char text[256];
+    char text[1024];
     int n=FormatSettings(st,text,sizeof(text));
     if(n<=0)return false;
     wchar_t temp[MAX_PATH];
@@ -1204,6 +1244,8 @@ static Settings CurrentSettings() {
     st.offInsteadOfDim=offInsteadOfDim;
     st.acrylic=acrylicEnabled;
     st.acrylicLive=acrylicLiveEnabled;
+    st.brightnessStep=commands::ClampStep((long)brightnessStep);
+    for(int i=0;i<commands::kCount;i++)memcpy(st.hotkeys[i],hotkeyText[i],commands::kHotkeyText);
     return st;
 }
 // Same name and same callers as before: every toggle, slider commit and icon pick lands here.
@@ -1615,6 +1657,103 @@ static void DimManual() {
     if(Dim()){ScheduleNext();return;}
     manualDim=false;
     manualDimIgnoreUntil=0ULL;
+}
+// ---------------------------------------------------------------------------
+// Commands and hotkeys for macro pads and scripts (Commands.h)
+// ---------------------------------------------------------------------------
+// One relative step on every display the app can drive, each from its own current level, then
+// written back through the same paths a restore uses. Nothing is stored: the next dim captures
+// whatever level the displays are at, so a stepped level is what that dim restores - the same
+// as a change made with the monitor's own buttons.
+static void StepBrightness(bool up) {
+    // A step asks to see the screen at a chosen level, so a dim or a display-off session ends
+    // first and the step starts from the level that dim saved, not from the dimmed minimum.
+    if(dimmed||displayOff.Active()){
+        if(!Restore())return;
+        graceUntil=GetTickCount64()+idleMs;ScheduleNext();
+    }
+    Saved wmi={};DdcSaved ddcNow={};
+    HRESULT hr=Capture(wmi);
+    HRESULT dhr=CaptureDdc(ddcNow);
+    if(FAILED(hr))wmi.count=0;
+    if(FAILED(dhr))ddcNow.count=0;
+    wchar_t detail[512];
+    int used=swprintf(detail,512,L"Brightness %ls by %lu:",up?L"up":L"down",(unsigned long)brightnessStep);
+    if(!wmi.count&&!ddcNow.count){
+        swprintf(detail+used,512-used,L" no display answered (WMI 0x%08lX, DDC 0x%08lX)",(unsigned long)hr,(unsigned long)dhr);
+        Log(detail);return;
+    }
+    for(DWORD i=0;i<wmi.count;i++){
+        const DWORD before=wmi.panels[i].brightness;
+        wmi.panels[i].brightness=(BYTE)commands::StepLevel(before,brightnessStep,up);
+        if(used>0&&used<440)used+=swprintf(detail+used,512-used,L" panel %lu %lu->%u",(unsigned long)i+1,(unsigned long)before,(unsigned)wmi.panels[i].brightness);
+    }
+    hr=SetLevels(wmi,true);
+    if(FAILED(hr)&&used>0&&used<480)used+=swprintf(detail+used,512-used,L" (WMI write failed 0x%08lX)",(unsigned long)hr);
+    // DDC/CI monitors one at a time, each with up to three attempts. MEASURED 2026-12-09 on this
+    // machine: one of three monitors (range 0..50) refused two consecutive brightness writes and
+    // accepted the third, so a single attempt left that monitor a step behind the others - and the
+    // next step then started from the wrong level. SetDdcLevels has no retry because Restore()
+    // already retries from the scheduler; a step has no second chance.
+    const wchar_t* descs[ddc::kMaxMonitors]={};
+    for(DWORD i=0;i<ddcNow.count;i++)descs[i]=ddcNow.monitors[i].desc;
+    for(DWORD i=0;i<ddcNow.count;i++){
+        const DWORD before=ddcNow.monitors[i].brightness;
+        const DWORD after=commands::StepLevel(before,brightnessStep,up,ddcNow.monitors[i].min,ddcNow.monitors[i].max);
+        const int occurrence=ddc::Occurrence(descs,(int)i,ddcNow.monitors[i].desc);
+        int attempts=0;bool wrote=false;
+        while(!wrote&&attempts<3){if(attempts)Sleep(100);attempts++;wrote=ddc::SetLevel(ddcNow.monitors[i].desc,occurrence,after);}
+        if(used>0&&used<440)used+=swprintf(detail+used,512-used,L" monitor %lu %lu->%lu%ls",(unsigned long)i+1,(unsigned long)before,(unsigned long)after,
+                                           !wrote?L" (refused 3 times)":attempts>1?L" (after retry)":L"");
+    }
+    Log(detail);
+}
+static void RunCommand(UINT id,const wchar_t* source) {
+    if(closing||id<1||id>(UINT)commands::kCount)return;
+    wchar_t msg[128];
+    swprintf(msg,128,L"Command %ls from %ls",commands::Flag((int)id-1)+2,source);
+    Log(msg);
+    switch(id){
+    case commands::kDimNow:
+        // Same as the panel's button. A display-off session already owns the screens; dimming
+        // underneath its settle timer would only add a capture the off path then has to undo.
+        if(displayOff.Active()){Log(L"Dim now ignored: a display-off session is active");break;}
+        DimManual();break;
+    case commands::kDisplaysOff: HidePanel();OffDisplays(true);break;
+    case commands::kBrightnessDown: StepBrightness(false);break;
+    case commands::kBrightnessUp: StepBrightness(true);break;
+    case commands::kToggle:
+        enabled=!enabled;ApplyEnabled();
+        if(panelWindow)InvalidateRect(panelWindow,nullptr,FALSE);
+        break;
+    }
+}
+// Opt-in: nothing is registered unless settings.ini names a key. A key another program already
+// holds, or text that is not a key, is written to activity.log and skipped - never a dialog,
+// because this runs at every logon. MOD_NOREPEAT: holding a key steps once, so a held key cannot
+// queue a backlog of slow DDC/CI writes. RegisterHotKey also fires for keys sent with SendInput,
+// which is how macro pads and remappers deliver them.
+static void RegisterHotkeys() {
+    for(int i=0;i<commands::kCount;i++){
+        hotkeyRegistered[i]=false;
+        if(!hotkeyText[i][0])continue;
+        commands::Hotkey key;
+        wchar_t msg[192];
+        if(!commands::ParseHotkey(hotkeyText[i],key)){
+            swprintf(msg,192,L"Hotkey %hs=%hs ignored: not a key (use F1-F24, or A-Z/0-9 with Ctrl, Alt or Win)",commands::IniKey(i),hotkeyText[i]);
+            Log(msg);continue;
+        }
+        if(RegisterHotKey(window,i+1,key.mods|MOD_NOREPEAT,key.vk)){
+            hotkeyRegistered[i]=true;
+            swprintf(msg,192,L"Hotkey %hs=%hs registered",commands::IniKey(i),hotkeyText[i]);
+        }else{
+            swprintf(msg,192,L"Hotkey %hs=%hs unavailable: already taken by another program (error %lu)",commands::IniKey(i),hotkeyText[i],(unsigned long)GetLastError());
+        }
+        Log(msg);
+    }
+}
+static void UnregisterHotkeys() {
+    for(int i=0;i<commands::kCount;i++)if(hotkeyRegistered[i]){UnregisterHotKey(window,i+1);hotkeyRegistered[i]=false;}
 }
 static bool panelDragging=false;
 static SliderMagnet panelSliderMagnet={};
@@ -2385,7 +2524,7 @@ static void Shutdown() {
         Balloon(L"Brightness could not be restored",L"The app will keep retrying. Use your brightness keys if the display is disconnected.");
         enabled=false;SetThreadExecutionState(ES_CONTINUOUS);KillTimer(window,kCheckTimer);return;
     }
-    closing=true;HidePanel();KillTimer(window,kCheckTimer);KillTimer(window,kTestTimer);InputEvents(false);SetThreadExecutionState(ES_CONTINUOUS);
+    closing=true;HidePanel();UnregisterHotkeys();KillTimer(window,kCheckTimer);KillTimer(window,kTestTimer);InputEvents(false);SetThreadExecutionState(ES_CONTINUOUS);
     WTSUnRegisterSessionNotification(window);Shell_NotifyIconW(NIM_DELETE,&tray);DestroyWindow(window);
 }
 static LRESULT CALLBACK WndProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
@@ -2596,6 +2735,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
     case kEnable: enabled=true;ApplyEnabled();return 0;
     case kReport: WriteRuntimeReport();return 0;
     case kShowPanel: TogglePanel();return 0;
+    case kCommand: RunCommand((UINT)wp,L"command line");return 0;
+    case WM_HOTKEY: RunCommand((UINT)wp,L"hotkey");return 0;
     case WM_COMMAND:
         // kDimTest is the only command that still arrives as a message: --test-brightness
         // posts it, and the panel's "Dim now" button calls StartDimTest() directly. The
@@ -4008,6 +4149,48 @@ static bool ScreenGuardChecks() {
     return ok;
 }
 
+// settings.ini side of the commands and hotkeys: the new keys default to "off", survive the
+// canonical writer verbatim, and CurrentSettings carries them (an unset member would heal
+// garbage into the file, the way OffMinutes once became 411). Counted through Check(), so it runs
+// after FlyoutLayoutSelfTest() resets the counter.
+static bool CommandSettingsChecks() {
+    bool ok=true;
+    Settings defaults=DefaultSettings();
+    bool allEmpty=true;for(int i=0;i<commands::kCount;i++)if(defaults.hotkeys[i][0])allEmpty=false;
+    ok&=Check(allEmpty,L"hotkeys: every hotkey is empty by default (opt-in)");
+    ok&=Check(defaults.brightnessStep==10,L"hotkeys: brightness step defaults to 10 points");
+    Settings bound=ParseSettings("[Settings]\r\nHotkeyDimNow=F13\r\nHotkeyDisplaysOff= Ctrl+F14 \r\nHotkeyToggle=Win+Shift+F24\r\nBrightnessStep=25\r\n");
+    ok&=Check(!strcmp(bound.hotkeys[0],"F13")&&!strcmp(bound.hotkeys[1],"Ctrl+F14")&&!strcmp(bound.hotkeys[4],"Win+Shift+F24"),L"hotkeys: values parse, trimmed, into their own slots");
+    ok&=Check(!bound.hotkeys[2][0]&&!bound.hotkeys[3][0],L"hotkeys: absent keys stay empty");
+    ok&=Check(bound.brightnessStep==25,L"hotkeys: BrightnessStep parses");
+    ok&=Check(ParseSettings("[Settings]\r\nBrightnessStep=0\r\n").brightnessStep==1&&ParseSettings("[Settings]\r\nBrightnessStep=900\r\n").brightnessStep==50,L"hotkeys: BrightnessStep is clamped to 1..50");
+    ok&=Check(ParseSettings("[Settings]\r\nBrightnessStep=abc\r\n").brightnessStep==10,L"hotkeys: an unparseable BrightnessStep keeps the default");
+    ok&=Check(!ParseSettings("[Settings]\r\nHotkeyDimNow=Ctrl+Alt+Shift+Win+F24 and much more text\r\n").hotkeys[0][0],L"hotkeys: an over-long value is not kept");
+    ok&=Check(!ParseSettings("[Settings]\r\nHotkeyDimNow=F1\x01\r\n").hotkeys[0][0],L"hotkeys: a control character is not kept");
+    char text[1024];
+    int n=FormatSettings(bound,text,sizeof(text));
+    Settings back=ParseSettings(text);
+    ok&=Check(n>0&&SettingsTextIsCanonical(text),L"hotkeys: bound settings are written canonically");
+    ok&=Check(!strcmp(back.hotkeys[0],"F13")&&!strcmp(back.hotkeys[1],"Ctrl+F14")&&!strcmp(back.hotkeys[4],"Win+Shift+F24")&&back.brightnessStep==25,L"hotkeys: values round-trip through the writer");
+    ok&=Check(strstr(text,"\r\nHotkeyBrightnessDown=\r\n")!=nullptr,L"hotkeys: empty keys are still written, ready to fill in");
+    // The real pre-hotkey file on disk must not be canonical any more, so the startup heal adds
+    // the new keys; and healing it must keep every old value.
+    const char* old="[Settings]\r\nEnabled=1\r\nProtectMedia=1\r\nProtectSound=1\r\nProtectVoice=1\r\nProtectFullscreen=1\r\nIdleMinutes=3\r\nIcon=4\r\nOffMinutes=0\r\nOffInsteadOfDim=0\r\nAcrylic=1\r\nAcrylicLive=0\r\n";
+    Settings oldParsed=ParseSettings(old);
+    ok&=Check(!SettingsTextIsCanonical(old)&&oldParsed.idleMinutes==3&&oldParsed.brightnessStep==10,L"hotkeys: a file from before the hotkeys is healed with defaults, values kept");
+    {
+        DWORD savedStep=brightnessStep;
+        char savedText[commands::kHotkeyText];memcpy(savedText,hotkeyText[3],sizeof(savedText));
+        brightnessStep=7;strcpy(hotkeyText[3],"Alt+F16");
+        Settings current=CurrentSettings();
+        ok&=Check(current.brightnessStep==7&&!strcmp(current.hotkeys[3],"Alt+F16"),L"hotkeys: CurrentSettings carries the step and the hotkeys");
+        brightnessStep=savedStep;memcpy(hotkeyText[3],savedText,sizeof(savedText));
+    }
+    // Every bindable command parses from the settings value a user would write.
+    commands::Hotkey key;
+    ok&=Check(commands::ParseHotkey(bound.hotkeys[0],key)&&key.vk==VK_F13&&key.mods==0,L"hotkeys: HotkeyDimNow=F13 is F13 with no modifier");
+    return ok;
+}
 static int SelfTest() {
     bool ok=true;
 
@@ -4111,15 +4294,15 @@ static int SelfTest() {
         ok &= Check(ParseSettings("[Settings]\r\nIdleMinutes=0\r\nIcon=99\r\n").idleMinutes==1,L"parsed IdleMinutes is clamped");
         ok &= Check(ParseSettings("[Settings]\r\nIdleMinutes=0\r\nIcon=99\r\n").iconDesign==kIconDesignCount,L"parsed Icon is clamped");
         // The writer: no BOM, one section, CRLF throughout, and a round-trip through the reader.
-        char canonical[256];
+        char canonical[1024];
         int n=FormatSettings(healed,canonical,sizeof(canonical));
         ok &= Check(n>0&&(unsigned char)canonical[0]!=0xEF,L"canonical text has no BOM");
         int headers=0;for(const char* c=canonical;*c;c++)if(*c=='[')headers++;
         ok &= Check(headers==1,L"canonical text has exactly one section");
         int lineFeeds=0,bareLineFeeds=0;
         for(const char* c=canonical;*c;c++)if(*c=='\n'){lineFeeds++;if(c==canonical||c[-1]!='\r')bareLineFeeds++;}
-        // Ten keys + the section header = eleven CRLF line breaks.
-        ok &= Check(lineFeeds==12&&bareLineFeeds==0,L"canonical text is CRLF throughout");
+        // The section header, twelve numeric keys and five hotkey keys = eighteen CRLF line breaks.
+        ok &= Check(lineFeeds==18&&bareLineFeeds==0,L"canonical text is CRLF throughout");
         ok &= Check(SettingsTextIsCanonical(canonical),L"canonical text is recognised as canonical");
         Settings roundTrip=ParseSettings(canonical);
         ok &= Check(roundTrip.enabled==healed.enabled&&roundTrip.protectMedia==healed.protectMedia&&roundTrip.protectSound==healed.protectSound&&roundTrip.protectVoice==healed.protectVoice&&roundTrip.protectFullscreen==healed.protectFullscreen&&roundTrip.idleMinutes==healed.idleMinutes&&roundTrip.iconDesign==healed.iconDesign&&roundTrip.offMinutes==healed.offMinutes&&roundTrip.offInsteadOfDim==healed.offInsteadOfDim,L"canonical text round-trips through the parser");
@@ -4130,7 +4313,7 @@ static int SelfTest() {
         ok &= Check(off.offMinutes==30,L"OffMinutes parses");
         ok &= Check(ParseSettings("[Settings]\r\nOffMinutes=999\r\n").offMinutes==60,L"parsed OffMinutes is clamped");
         ok &= Check(ParseSettings("[Settings]\r\nOffMinutes=abc\r\n").offMinutes==0&&ParseSettings("[Settings]\r\n").offMinutes==0,L"an absent or unparseable OffMinutes is 'never', not a minimum");
-        char offText[256];int offLen=FormatSettings(off,offText,sizeof(offText));
+        char offText[1024];int offLen=FormatSettings(off,offText,sizeof(offText));
         // Writer + canonical check + reader in one assertion: the formatter emits the key, the
         // canonical test accepts its own output, and the value survives.
         ok &= Check(offLen>0&&SettingsTextIsCanonical(offText)&&ParseSettings(offText).offMinutes==30,L"OffMinutes is written canonically and reads back");
@@ -4141,7 +4324,7 @@ static int SelfTest() {
         ok &= Check(!ParseSettings("[Settings]\r\nOffInsteadOfDim=0\r\n").offInsteadOfDim,L"OffInsteadOfDim=0 parses as off");
         ok &= Check(!ParseSettings("[Settings]\r\nOffInsteadOfDim=abc\r\n").offInsteadOfDim,L"an unparseable OffInsteadOfDim means off");
         Settings offMode=ParseSettings("[Settings]\r\nOffInsteadOfDim=1\r\nOffMinutes=9\r\n");
-        char offModeText[256];int offModeLen=FormatSettings(offMode,offModeText,sizeof(offModeText));
+        char offModeText[1024];int offModeLen=FormatSettings(offMode,offModeText,sizeof(offModeText));
         Settings offModeBack=ParseSettings(offModeText);
         ok &= Check(offModeLen>0&&SettingsTextIsCanonical(offModeText)&&offModeBack.offInsteadOfDim&&offModeBack.offMinutes==9,L"OffInsteadOfDim and OffMinutes both survive the writer");
         // Acrylic: on unless the file says otherwise, and it must survive the writer.
@@ -4154,7 +4337,7 @@ static int SelfTest() {
             acrylicOff.enabled=true;acrylicOff.protectMedia=true;acrylicOff.protectSound=true;acrylicOff.protectVoice=true;
             acrylicOff.protectFullscreen=true;acrylicOff.idleMinutes=5;acrylicOff.iconDesign=4;
             acrylicOff.offMinutes=0;acrylicOff.offInsteadOfDim=false;acrylicOff.acrylic=false;
-            char acrylicText[256];int acrylicLen=FormatSettings(acrylicOff,acrylicText,sizeof(acrylicText));
+            char acrylicText[1024];int acrylicLen=FormatSettings(acrylicOff,acrylicText,sizeof(acrylicText));
             ok &= Check(acrylicLen>0&&!ParseSettings(acrylicText).acrylic,L"Acrylic=0 round-trips through the writer");
         }
         // CurrentSettings() must carry EVERY field. It writes the file on every toggle, so a member
@@ -4195,6 +4378,7 @@ static int SelfTest() {
     ok &= PersistedStatsChecks();
     ok &= AccentChecks();
     ok &= NativeOverlayChecks();
+    ok &= CommandSettingsChecks();
     int powerChecks=0;
     ok &= displaypower::Checks(&powerChecks);
     int ddcChecks=0;
@@ -4203,9 +4387,11 @@ static int SelfTest() {
     ok &= audio::Checks(&audioChecks);
     int acrylicChecks=0;
     ok &= acrylic::Checks(&acrylicChecks);
+    int commandChecks=0;
+    ok &= commands::Checks(&commandChecks);
     FILE* f=_wfopen(reportFile,L"w, ccs=UTF-8");
     if(f){
-        fwprintf(f,L"Decision tests: %ls (%d checks)\n",ok?L"PASS":L"FAIL",kTrayCheckCount+flyoutChecks+ddcChecks+audioChecks+acrylicChecks+powerChecks);
+        fwprintf(f,L"Decision tests: %ls (%d checks)\n",ok?L"PASS":L"FAIL",kTrayCheckCount+flyoutChecks+ddcChecks+audioChecks+acrylicChecks+powerChecks+commandChecks);
         // A bare FAIL across ~200 assertions is unactionable, so name the first one that
         // failed. This is how the slider log-scale bug was pinned down.
         if(!ok&&flyoutFirstFailure[0])fwprintf(f,L"First layout failure: %ls\n",flyoutFirstFailure);
@@ -4423,6 +4609,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,wchar_t* command,int) {
     offInsteadOfDim=loaded.offInsteadOfDim;
     acrylicEnabled=loaded.acrylic;
     acrylicLiveEnabled=loaded.acrylicLive;
+    brightnessStep=loaded.brightnessStep;
+    for(int i=0;i<commands::kCount;i++)memcpy(hotkeyText[i],loaded.hotkeys[i],commands::kHotkeyText);
     if(wcsstr(command,L"--quit")){HWND other=FindWindowW(kClass,nullptr);if(other)PostMessageW(other,kQuit,0,0);return 0;}
     if(wcsstr(command,L"--status")){HWND other=FindWindowW(kClass,nullptr);if(other)SendMessageTimeoutW(other,kReport,0,0,SMTO_ABORTIFHUNG,5000,nullptr);return other?0:1;}
     // --menu keeps its name because scripts, README and muscle memory already use it, but it
@@ -4430,6 +4618,23 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,wchar_t* command,int) {
     // "open the panel" are the same request. It posts rather than sends, so the running
     // instance decides where the panel goes rather than the caller.
     if(wcsstr(command,L"--menu")){HWND other=FindWindowW(kClass,nullptr);if(other)PostMessageW(other,kShowPanel,0,0);return other?0:1;}
+    // Commands for macro pads and scripts: forwarded like --menu, never a second resident copy.
+    // 0 = the running copy has it queued, 1 = no copy is running (nothing happens).
+    for(int i=0;i<commands::kCount;i++){
+        if(wcsstr(command,commands::Flag(i))){HWND other=FindWindowW(kClass,nullptr);return other&&PostMessageW(other,kCommand,(WPARAM)(i+1),0)?0:1;}
+    }
+    // --input <monitor>:<source>: DDC/CI VCP 0x60 from this short-lived process; it needs no
+    // running copy. 0 = the monitor accepted the write, 1 = bad argument or no such monitor.
+    if(const wchar_t* input=wcsstr(command,L"--input")){
+        const wchar_t* arg=input+7;if(*arg==L'=')arg++;
+        int monitor=-1;DWORD source=0;
+        wchar_t msg[160];
+        if(!commands::ParseInputArg(arg,monitor,source)){Log(L"--input ignored: expected <monitor>:<source>, e.g. --input 1:0x0F");return 1;}
+        const bool sent=ddc::SetInputSource(monitor,source);
+        swprintf(msg,160,L"Input select: monitor %d to source 0x%02lX %ls",monitor+1,(unsigned long)source,sent?L"sent":L"failed (no such DDC/CI monitor, or it refused)");
+        Log(msg);
+        return sent?0:1;
+    }
     if(wcsstr(command,L"--panel-shot")){HWND panel=FindWindowW(kPanelClass,nullptr);if(panel)SendMessageTimeoutW(panel,kPanelShot,0,0,SMTO_ABORTIFHUNG,8000,nullptr);return panel?0:1;}
     if(wcsstr(command,L"--acrylic-pause")){HWND panel=FindWindowW(kPanelClass,nullptr);if(panel)SendMessageTimeoutW(panel,kAcrylicPause,0,0,SMTO_ABORTIFHUNG,5000,nullptr);return panel?0:1;}
     if(wcsstr(command,L"--self-test"))return SelfTest();
@@ -4462,6 +4667,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,wchar_t* command,int) {
     if(!window){CloseHandle(single);RoUninitialize();return 2;}
     LoadIcons(); // File-based themed icons; falls back to the procedural design if the files are absent.
     AddTray();WTSRegisterSessionNotification(window,NOTIFY_FOR_THIS_SESSION);
+    RegisterHotkeys();
     HPOWERNOTIFY hPwrConsole=RegisterPowerSettingNotification(window,&kGuidConsoleDisplayState,DEVICE_NOTIFY_WINDOW_HANDLE);
     HPOWERNOTIFY hPwrMonitor=RegisterPowerSettingNotification(window,&kGuidMonitorPowerOn,DEVICE_NOTIFY_WINDOW_HANDLE);
     HPOWERNOTIFY hPwrSession=RegisterPowerSettingNotification(window,&kGuidSessionDisplayStatus,DEVICE_NOTIFY_WINDOW_HANDLE);
